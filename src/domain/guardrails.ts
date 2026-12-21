@@ -1,0 +1,654 @@
+/**
+ * The RunnX codebook: 40 running rules (A1 to G4) that shape the plans
+ * runners build for themselves. RunnX never writes the plan; these rules
+ * check it and teach why. Spec: "Training philosophy and guardrails".
+ *
+ * Rules are data. Each rule stores its code, area, tier, evidence label,
+ * reason and source, plus an optional check. Rules without a check are
+ * applied by the app itself (named in `appliedBy`) or taught as lessons.
+ *
+ * Tiers:
+ *   absolute   can't be broken: a change that breaks one isn't saved, fixes are offered
+ *   guideline  shows a warning with the reason; the runner may keep their choice
+ *   tip        a short lesson at the moment it matters
+ */
+import { CATALOG, expandSteps, stepSeconds } from './catalog';
+import { addDays, daysBetween } from './dates';
+import type { FinishedRun, Goal, PhaseName, Plan, PlannedWorkout, RaceDistance, Range, Runner, Week, WorkoutType } from './types';
+
+export type Tier = 'absolute' | 'guideline' | 'tip';
+export type Evidence = 'Strong' | 'Moderate' | 'Limited' | 'Coaching practice';
+
+export const AREAS = {
+  A: 'Intensity and recovery',
+  B: 'Load and progression',
+  C: 'Block structure',
+  D: 'Long runs',
+  E: 'Taper and racing',
+  F: 'Health and body',
+  G: 'Beginners',
+} as const;
+export type Area = keyof typeof AREAS;
+
+/** A fix the app can apply for the runner. */
+export type Fix = 'remove' | 'easy' | 'shorten';
+
+export interface Finding {
+  ruleId: string;
+  tier: Tier;
+  /** limit: something in the week breaks the rule. missing: something the week still needs. */
+  kind: 'limit' | 'missing';
+  message: string;
+  workoutId?: string;
+  /** For B1: the longest this run may be, in minutes. */
+  maxMinutes?: number;
+  fixes?: Fix[];
+}
+
+type Hit = Omit<Finding, 'ruleId' | 'tier'>;
+
+export interface RuleContext {
+  plan: Plan;
+  goal: Goal;
+  runner: Pick<Runner, 'experience' | 'mode'>;
+  runs: FinishedRun[];
+  stage: number;
+  week: Week;
+  weekInPhase: number;
+  workouts: PlannedWorkout[];
+  previous?: { week: Week; workouts: PlannedWorkout[] };
+  twoBack?: { week: Week; workouts: PlannedWorkout[] };
+}
+
+export interface Rule {
+  id: string;
+  area: Area;
+  title: string;
+  tier: Tier;
+  evidence: Evidence;
+  why: string;
+  source?: string;
+  phases?: PhaseName[];
+  /** Goal distances the rule applies to; all when omitted. */
+  distances?: RaceDistance[];
+  /** Safety codes that hold for absolute beginners on the weekly run count too. */
+  beginnerSafe?: boolean;
+  /** Where the app applies the rule when it isn't a check on the week. */
+  appliedBy?: string;
+  check?(ctx: RuleContext): Hit[];
+}
+
+// Helpers -------------------------------------------------------------------
+
+const QUALITY: WorkoutType[] = ['hills', 'tempo', 'threshold', 'intervals', 'vo2max', 'racepace'];
+export const isHard = (w: Pick<PlannedWorkout, 'type'>) => QUALITY.includes(w.type);
+export const isLong = (w: Pick<PlannedWorkout, 'type'>) => w.type === 'long' || w.type === 'longpace';
+const notRace = (w: PlannedWorkout) => w.type !== 'timetrial';
+
+/** Rough minutes for a workout: the common unit for comparing runs (6 min/km). */
+export function minutesOf(w: Pick<PlannedWorkout, 'range'>): number {
+  const mid = (w.range.min + w.range.max) / 2;
+  return w.range.unit === 'min' ? mid : mid * 6;
+}
+const maxMinutesOf = (w: Pick<PlannedWorkout, 'range'>) => (w.range.unit === 'min' ? w.range.max : w.range.max * 6);
+const volume = (ws: PlannedWorkout[]) => ws.filter(notRace).reduce((s, w) => s + minutesOf(w), 0);
+/** Minutes spent at hard effort (intensity 3 and up) inside a workout's steps. */
+function hardMinutes(w: PlannedWorkout): number {
+  return expandSteps(w.steps)
+    .filter((s) => s.intensity >= 3)
+    .reduce((t, s) => t + stepSeconds(s, s.intensity >= 4 ? 300 : 330) / 60, 0);
+}
+const weekHard = (ws: PlannedWorkout[]) => ws.filter(notRace).reduce((s, w) => s + hardMinutes(w), 0);
+const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const dayName = (iso: string) => DAY[(new Date(`${iso}T12:00:00`).getDay() + 6) % 7];
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+
+/** C2: the shortest block that leaves room to build and taper safely. */
+export const MIN_BLOCK_WEEKS: Record<RaceDistance, number> = { '5k': 6, '10k': 8, half: 10, marathon: 14 };
+/** E4: easy or off days after a race. */
+export const RECOVERY_DAYS: Record<RaceDistance, number> = { '5k': 3, '10k': 3, half: 7, marathon: 14 };
+
+/**
+ * B1: the longest run in the 30 days before a date, in minutes: runs done,
+ * plus runs planned in earlier weeks (a week's own runs don't set its bar).
+ * 0 if there is none.
+ */
+export function longestBefore(plan: Plan, runs: FinishedRun[], date: string, weekIndex: number): number {
+  const from = addDays(date, -30);
+  const planned = plan.workouts.filter((o) => o.weekIndex < weekIndex && o.date >= from && notRace(o) && !o.finishedRunId).map(maxMinutesOf);
+  const done = runs.filter((r) => r.date >= from && r.date < date).map((r) => r.durationMin);
+  return Math.max(0, ...planned, ...done);
+}
+
+/** Shrinks a range so its top end keeps within a number of minutes. */
+export function capRange(range: Range, maxMinutes: number): Range {
+  if (maxMinutes <= 0) return range;
+  const cap = range.unit === 'min' ? Math.floor(maxMinutes) : Math.floor((maxMinutes / 6) * 10) / 10;
+  if (range.max <= cap) return range;
+  const span = range.max - range.min;
+  return { ...range, max: cap, min: Math.max(range.unit === 'min' ? 10 : 1, Math.round((cap - span) * 10) / 10) };
+}
+
+/** The B1-safe size for a new run on a date: the default, trimmed if needed. */
+export function safeRange(input: CheckInput, weekIndex: number, date: string, range: Range): Range {
+  const longest = longestBefore(input.plan, input.runs ?? [], date, weekIndex);
+  return longest > 0 ? capRange(range, longest * 1.1) : range;
+}
+
+// The codebook ----------------------------------------------------------------
+
+const H22 = 'Haugen 2022';
+
+export const RULES: Rule[] = [
+  // A. Intensity and recovery
+  {
+    id: 'A1', area: 'A', tier: 'absolute', evidence: 'Strong',
+    title: 'About 80% of weekly running time is easy, and never less than 75%',
+    why: 'Successful endurance runners at every level train mostly easy, with hard work on top. Polarized and pyramidal splits performed about the same for trained runners.',
+    source: 'Haugen 2022; Seiler 2024; Oliveira 2024',
+    check: ({ workouts }) => {
+      const total = volume(workouts);
+      const hard = weekHard(workouts);
+      if (total <= 0 || hard / total <= 0.25) return [];
+      const last = [...workouts].reverse().find(isHard);
+      return [{ kind: 'limit', workoutId: last?.id, fixes: ['easy', 'remove'], message: `About ${pct(hard / total)} of this week is hard. At least 75% has to be easy: add an easy run or make a session easy.` }];
+    },
+  },
+  {
+    id: 'A2', area: 'A', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'At most 2 hard sessions a week, long run not counted. 3 only for experienced runners in the race-specific phase',
+    why: 'Top runners do 1 to 2 interval sessions plus a long run each week, the rest easy.',
+    source: H22,
+    check: ({ workouts, runner, week }) => {
+      const hard = workouts.filter(isHard);
+      const limit = runner.experience === 'lots' && week.phase === 'peak' ? 3 : 2;
+      return hard.length > limit
+        ? [{ kind: 'limit', workoutId: hard[limit].id, fixes: ['easy', 'remove'], message: `${hard.length} hard sessions this week. The limit is ${limit} (the long run doesn't count).` }]
+        : [];
+    },
+  },
+  {
+    id: 'A3', area: 'A', tier: 'absolute', evidence: 'Moderate',
+    title: 'Never two hard days in a row: at least one easy or rest day between hard sessions',
+    why: 'Recovery takes 24 to 48 hours after threshold work and at least 48 hours after high-intensity work.',
+    source: 'Stanley 2013',
+    check: ({ plan, workouts }) => {
+      const out: Hit[] = [];
+      for (const w of workouts.filter(isHard)) {
+        const next = plan.workouts.find((o) => o.date === addDays(w.date, 1) && isHard(o));
+        if (next) out.push({ kind: 'limit', workoutId: next.id, fixes: ['easy', 'remove'], message: `${dayName(w.date)} and ${dayName(next.date)} are both hard. Put an easy or rest day between them.` });
+      }
+      return out;
+    },
+  },
+  {
+    id: 'A4', area: 'A', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'No hard session the day after a long run',
+    why: 'A long run is a hard day for recovery purposes.',
+    check: ({ plan, workouts }) => {
+      const out: Hit[] = [];
+      for (const w of workouts.filter(isLong)) {
+        const next = plan.workouts.find((o) => o.date === addDays(w.date, 1) && isHard(o));
+        if (next) out.push({ kind: 'limit', workoutId: next.id, fixes: ['easy', 'remove'], message: `${dayName(next.date)}'s session comes the day after your long run. Make it easy or move it.` });
+      }
+      return out;
+    },
+  },
+  {
+    id: 'A5', area: 'A', tier: 'tip', evidence: 'Coaching practice',
+    title: 'Easy runs stay conversational',
+    why: 'Easy runs done too fast eat into the recovery that hard days need.',
+    check: ({ workouts, week }) =>
+      week.index === 0 && workouts.some((w) => w.type === 'easy') ? [{ kind: 'limit', message: 'Easy means you could hold a conversation. If you can’t, slow down.' }] : [],
+  },
+  {
+    id: 'A6', area: 'A', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'Every quality session starts with a 10 to 15 min easy warm-up and ends with a cool-down',
+    why: 'Standard practice before fast running.',
+    appliedBy: 'Built into every quality workout',
+    check: ({ workouts }) => {
+      const bad = workouts.filter(isHard).find((w) => {
+        const warm = w.steps.find((s) => s.kind === 'warmup');
+        return !warm || stepSeconds(warm) < 600 || !w.steps.some((s) => s.kind === 'cooldown');
+      });
+      return bad ? [{ kind: 'limit', workoutId: bad.id, fixes: ['remove'], message: `${CATALOG[bad.type].label} needs a 10 to 15 min easy warm-up and a cool-down.` }] : [];
+    },
+  },
+  {
+    id: 'A7', area: 'A', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'Threshold work per session: about 20 to 50 min continuous, or up to about 10% of weekly distance as intervals',
+    why: 'Top runners do 20 to 50 min threshold runs and 30 to 75 min of threshold intervals. Scaled down for recreational runners.',
+    source: H22,
+    check: ({ workouts }) => {
+      const big = workouts.find((w) => (w.type === 'tempo' || w.type === 'threshold') && hardMinutes(w) > 50);
+      return big ? [{ kind: 'limit', workoutId: big.id, message: `${Math.round(hardMinutes(big))} min of threshold work is a lot for one session. Keep it to about 20 to 50.` }] : [];
+    },
+  },
+  {
+    id: 'A8', area: 'A', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'VO2max interval work per session is at most about 8% of weekly distance, and never over 10 km',
+    why: 'A common coaching limit (Jack Daniels’ system).',
+    check: ({ workouts }) => {
+      const weekKm = volume(workouts) / 6;
+      const big = workouts.find((w) => (w.type === 'vo2max' || w.type === 'intervals') && hardMinutes(w) / 5 > Math.min(10, Math.max(3, weekKm * 0.08)));
+      return big ? [{ kind: 'limit', workoutId: big.id, message: 'That’s a big dose of fast running for this week. Keep hard intervals to about 8% of weekly distance.' }] : [];
+    },
+  },
+
+  // B. Load and progression
+  {
+    id: 'B1', area: 'B', tier: 'absolute', evidence: 'Moderate', beginnerSafe: true,
+    title: 'No single run more than 10% longer than your longest run in the past 30 days',
+    why: 'In 5,205 runners, runs 10 to 30% longer had a 64% higher overuse-injury rate, and runs over 100% longer more than doubled it.',
+    source: 'Frandsen 2025',
+    check: ({ plan, runs, workouts }) => {
+      const out: Hit[] = [];
+      for (const w of workouts.filter(notRace)) {
+        const longest = longestBefore(plan, runs, w.date, w.weekIndex);
+        if (longest > 0 && maxMinutesOf(w) > longest * 1.1 + 0.5) {
+          const cap = Math.floor(longest * 1.1);
+          out.push({
+            kind: 'limit', workoutId: w.id, maxMinutes: cap, fixes: ['shorten', 'remove'],
+            message: `${dayName(w.date)}'s run is up to ${pct(maxMinutesOf(w) / longest - 1)} longer than your longest run in the last 30 days. Keep it to ${cap} min or less.`,
+          });
+        }
+      }
+      return out;
+    },
+  },
+  {
+    id: 'B2', area: 'B', tier: 'absolute', evidence: 'Limited',
+    title: 'Weekly distance rises by no more than about 30% over two weeks',
+    why: 'Novices above 30% had more distance-related injuries, though not statistically significant. A strict 10%-a-week rule did not reduce injuries in a trial.',
+    source: 'Nielsen 2014; Buist 2008',
+    check: ({ workouts, twoBack }) => {
+      if (!twoBack) return [];
+      const now = volume(workouts);
+      const before = volume(twoBack.workouts);
+      const last = [...workouts].reverse().find(notRace);
+      return before > 0 && now > before * 1.3
+        ? [{ kind: 'limit', workoutId: last?.id, fixes: ['remove'], message: `This week is ${pct(now / before - 1)} bigger than two weeks ago. Keep the rise under about 30%.` }]
+        : [];
+    },
+  },
+  {
+    id: 'B3', area: 'B', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'A lighter week, 20 to 30% less distance, every 3 to 4 weeks',
+    why: 'Widely used to absorb training, with little direct research.',
+    phases: ['base', 'build', 'peak'],
+    check: ({ week, workouts, previous }) =>
+      week.isRecovery && previous && volume(previous.workouts) > 0 && volume(workouts) > volume(previous.workouts) * 0.8
+        ? [{ kind: 'limit', message: 'This is your lighter week. Plan about 20 to 30% less than last week.' }]
+        : [],
+  },
+  {
+    id: 'B4', area: 'B', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'Don’t raise distance and intensity in the same week',
+    why: 'Changing one load at a time keeps the jump manageable.',
+    check: ({ workouts, previous }) => {
+      if (!previous || volume(previous.workouts) === 0) return [];
+      const more = volume(workouts) > volume(previous.workouts) * 1.05;
+      const harder = workouts.filter(isHard).length > previous.workouts.filter(isHard).length;
+      return more && harder ? [{ kind: 'limit', message: 'This week adds both distance and hard sessions. Raise one at a time.' }] : [];
+    },
+  },
+  {
+    id: 'B5', area: 'B', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'After 2 or more weeks off, restart at about half your previous weekly distance',
+    why: 'Fitness drops faster than the body’s tolerance for impact returns.',
+    appliedBy: 'Comeback week after an injury pause',
+  },
+  {
+    id: 'B6', area: 'B', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'At least one full rest day a week for beginners and improvers',
+    why: 'Newer runners need more recovery between runs.',
+    check: ({ runner, workouts }) => {
+      if (runner.mode === 'self-planner') return [];
+      const days = new Set(workouts.map((w) => w.date));
+      return days.size >= 7 ? [{ kind: 'limit', workoutId: workouts[workouts.length - 1]?.id, fixes: ['remove'], message: 'Every day has a run. Keep at least one full rest day.' }] : [];
+    },
+  },
+
+  // C. Block structure
+  {
+    id: 'C1', area: 'C', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'A block runs base, then build, then race-specific, then taper',
+    why: 'Top runners move from general high-volume work to race-specific work.',
+    source: H22,
+    appliedBy: 'Block frame',
+    phases: ['base'],
+    check: ({ workouts }) => {
+      const s = workouts.find((w) => w.type === 'racepace' || w.type === 'longpace' || w.type === 'vo2max' || w.type === 'intervals');
+      return s ? [{ kind: 'limit', workoutId: s.id, fixes: ['easy', 'remove'], message: `${CATALOG[s.type].label} belongs later in the block. Base is for general, mostly easy work.` }] : [];
+    },
+  },
+  {
+    id: 'C2', area: 'C', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'Minimum block length: 6 weeks for 5 km, 8 for 10 km, 10 for half marathon, 14 for marathon',
+    why: 'Enough time to build and taper without breaking B1 or B2.',
+    appliedBy: 'Race setup',
+    check: ({ plan, goal, week }) =>
+      goal.race && week.index === 0 && plan.weeks.length < MIN_BLOCK_WEEKS[goal.race.distance]
+        ? [{ kind: 'missing', message: `This block is ${plan.weeks.length} weeks. This race needs at least ${MIN_BLOCK_WEEKS[goal.race.distance]}.` }]
+        : [],
+  },
+  {
+    id: 'C3', area: 'C', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'The first 2 weeks of a block build distance: mostly easy, at most 1 hard session, strides are fine',
+    why: 'Top runners start a block at 40 to 60% of peak weekly volume and build over 8 to 12 weeks.',
+    source: H22,
+    check: ({ week, workouts }) => {
+      if (week.index > 1) return [];
+      const hard = workouts.filter(isHard);
+      return hard.length > 1
+        ? [{ kind: 'limit', workoutId: hard[1].id, fixes: ['easy', 'remove'], message: `Week ${week.index + 1} of your block: one hard session at most. Build easy distance first (strides are fine).` }]
+        : [];
+    },
+  },
+  {
+    id: 'C4', area: 'C', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'Base-phase quality is limited to strides, hills and light tempo',
+    why: 'Builds the aerobic base before harder work.',
+    phases: ['base'],
+    check: ({ workouts }) => {
+      const t = workouts.find((w) => w.type === 'threshold');
+      return t ? [{ kind: 'limit', workoutId: t.id, message: 'Threshold work can wait for the build phase. In base, stick to strides, hills and light tempo.' }] : [];
+    },
+  },
+  {
+    id: 'C5', area: 'C', tier: 'absolute', evidence: 'Moderate',
+    title: 'Workouts become more race-specific as the race nears',
+    why: 'Race-pace volume rises toward the main race.',
+    source: H22,
+    phases: ['peak'],
+    check: ({ goal, workouts }) => {
+      if (!goal.race || workouts.filter(notRace).length === 0) return [];
+      const longRace = goal.race.distance === 'half' || goal.race.distance === 'marathon';
+      const ok = longRace
+        ? workouts.some((w) => w.type === 'longpace' || w.type === 'racepace')
+        : workouts.some((w) => w.type === 'racepace' || w.type === 'intervals' || w.type === 'threshold');
+      return ok ? [] : [{ kind: 'missing', message: longRace ? 'Race-specific week: add a long run with goal-pace segments or a race-pace session.' : 'Race-specific week: include a session at or near race pace.' }];
+    },
+  },
+  {
+    id: 'C6', area: 'C', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'The peak week comes just before the taper',
+    why: 'The highest load lands where there is time to absorb it.',
+    phases: ['peak'],
+    check: ({ plan, week, workouts }) => {
+      const lastPeak = plan.phases.find((p) => p.name === 'peak')?.endWeek;
+      if (week.index !== lastPeak || volume(workouts) === 0) return [];
+      const biggest = Math.max(0, ...plan.weeks.filter((w) => w.index < week.index).map((w) => volume(plan.workouts.filter((x) => x.weekIndex === w.index))));
+      return volume(workouts) < biggest ? [{ kind: 'missing', message: 'Your biggest week should be this one, just before the taper.' }] : [];
+    },
+  },
+
+  // D. Long runs
+  {
+    id: 'D1', area: 'D', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'One long run every build week, for goals of 10 km and up',
+    why: 'A weekly long run is standard across distance runners.',
+    source: H22,
+    phases: ['build', 'peak'],
+    distances: ['10k', 'half', 'marathon'],
+    check: ({ workouts }) =>
+      workouts.filter(notRace).length >= 2 && !workouts.some(isLong) ? [{ kind: 'missing', message: 'No long run this week. Make one run your long run.' }] : [],
+  },
+  {
+    id: 'D2', area: 'D', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'The long run is at most about 30% of the week’s distance',
+    why: 'Keeps one run from dominating the week.',
+    check: ({ workouts }) => {
+      const long = workouts.find(isLong);
+      if (!long || workouts.filter(notRace).length < 3) return [];
+      const share = minutesOf(long) / volume(workouts);
+      return share > 0.35 ? [{ kind: 'limit', workoutId: long.id, message: `Your long run is ${pct(share)} of the week. Aim for about 30% or less.` }] : [];
+    },
+  },
+  {
+    id: 'D3', area: 'D', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'Long runs are capped at about 3 hours',
+    why: 'Top marathoners run 75 to 165 min. Beyond that, injury cost rises faster than benefit.',
+    source: H22,
+    check: ({ workouts }) => {
+      const long = workouts.find((w) => isLong(w) && maxMinutesOf(w) > 180);
+      return long ? [{ kind: 'limit', workoutId: long.id, message: 'This long run could go past 3 hours. Cap it there.' }] : [];
+    },
+  },
+  {
+    id: 'D4', area: 'D', tier: 'absolute', evidence: 'Moderate',
+    title: 'Half and full marathon builds include at least 3 long runs with goal-pace segments in the race-specific phase',
+    why: 'Marathoners run long runs near marathon pace in the specific phase.',
+    source: H22,
+    phases: ['peak'],
+    distances: ['half', 'marathon'],
+    check: ({ plan, week }) => {
+      const peak = plan.phases.find((p) => p.name === 'peak');
+      const build = plan.phases.find((p) => p.name === 'build');
+      if (!peak || week.index !== peak.endWeek) return [];
+      const from = build?.startWeek ?? peak.startWeek;
+      const n = plan.workouts.filter((w) => w.type === 'longpace' && w.weekIndex >= from && w.weekIndex <= peak.endWeek).length;
+      return n < 3 ? [{ kind: 'missing', message: `${n} of 3 long runs with goal-pace segments so far. Add ${3 - n} more before the taper.` }] : [];
+    },
+  },
+  {
+    id: 'D5', area: 'D', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'Marathon builds include at least 2 long runs of 28 to 35 km (or about 2.5 h) before the taper',
+    why: 'Top marathoners run 30 to 40 km in the specific phase.',
+    source: H22,
+    phases: ['peak'],
+    distances: ['marathon'],
+    check: ({ plan, week }) => {
+      const peak = plan.phases.find((p) => p.name === 'peak');
+      if (!peak || week.index !== peak.endWeek) return [];
+      const n = plan.workouts.filter((w) => isLong(w) && w.weekIndex <= peak.endWeek && maxMinutesOf(w) >= 150).length;
+      return n < 2 ? [{ kind: 'missing', message: `${n} of 2 big long runs (28 km or about 2.5 h) before the taper.` }] : [];
+    },
+  },
+  {
+    id: 'D6', area: 'D', tier: 'tip', evidence: 'Strong',
+    title: 'Long runs over 90 min practise race fuelling: about 30 to 60 g of carbohydrate an hour',
+    why: 'Up to 60 g an hour is recommended for 2 to 3 hour efforts.',
+    source: 'Jeukendrup 2014',
+    check: ({ workouts }) => {
+      const long = workouts.find((w) => isLong(w) && maxMinutesOf(w) > 90);
+      return long ? [{ kind: 'limit', workoutId: long.id, message: 'Over 90 minutes: practise fuelling, about 30 to 60 g of carbs an hour.' }] : [];
+    },
+  },
+
+  // E. Taper and racing
+  {
+    id: 'E1', area: 'E', tier: 'absolute', evidence: 'Strong',
+    title: 'Taper: cut volume 40 to 60% over the final 2 weeks (about 1 week for 5 to 10 km), keeping intensity and how often you run',
+    why: 'The best-performing taper in a meta-analysis.',
+    source: 'Bosquet 2007',
+    phases: ['taper'],
+    check: ({ plan, workouts }) => {
+      const peak = Math.max(0, ...plan.weeks.filter((w) => w.phase === 'peak').map((w) => volume(plan.workouts.filter((x) => x.weekIndex === w.index))));
+      const now = volume(workouts);
+      const last = [...workouts].reverse().find(notRace);
+      if (peak > 0 && now > peak * 0.65) return [{ kind: 'limit', workoutId: last?.id, fixes: ['remove'], message: `Taper week is only ${pct(1 - now / peak)} below your peak. Cut about 40 to 60%.` }];
+      if (peak > 0 && now > 0 && !workouts.some((w) => isHard(w) || w.type === 'strides')) return [{ kind: 'missing', message: 'Keep a little intensity in the taper, like strides or a short race-pace session.' }];
+      return [];
+    },
+  },
+  {
+    id: 'E2', area: 'E', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'Last hard session 3 to 5 days before the race',
+    why: 'Typical elite practice: sharp enough to feel fast, far enough out to be fresh.',
+    source: H22,
+    phases: ['peak', 'taper'],
+    check: ({ goal, workouts }) => {
+      if (!goal.race) return [];
+      const late = workouts.find((w) => isHard(w) && daysBetween(w.date, goal.race!.date) >= 0 && daysBetween(w.date, goal.race!.date) < 3);
+      return late ? [{ kind: 'limit', workoutId: late.id, fixes: ['easy', 'remove'], message: `${dayName(late.date)}'s hard session is too close to race day. Keep the last one 3 to 5 days out.` }] : [];
+    },
+  },
+  {
+    id: 'E3', area: 'E', tier: 'tip', evidence: 'Coaching practice',
+    title: 'Nothing new in race week: no new workouts, shoes or fuel',
+    why: 'Race day is not the time to test.',
+    check: ({ workouts }) => (workouts.some((w) => w.type === 'timetrial') ? [{ kind: 'limit', message: 'Race week: nothing new. Same shoes, same fuel, familiar sessions.' }] : []),
+  },
+  {
+    id: 'E4', area: 'E', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'After a race, easy or off: 1 to 2 weeks after a marathon, 3 to 7 days after a half, 2 to 3 days after 5 to 10 km',
+    why: 'Top marathoners take 7 to 14 days easy or off.',
+    source: H22,
+    check: ({ goal, workouts }) => {
+      if (!goal.race) return [];
+      const days = RECOVERY_DAYS[goal.race.distance];
+      const soon = workouts.find((w) => notRace(w) && (isHard(w) || isLong(w)) && daysBetween(goal.race!.date, w.date) > 0 && daysBetween(goal.race!.date, w.date) <= days);
+      return soon ? [{ kind: 'limit', workoutId: soon.id, fixes: ['easy', 'remove'], message: `Too soon after your race. Keep the ${days} days after it easy or off.` }] : [];
+    },
+  },
+  {
+    id: 'E5', area: 'E', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'At most 2 to 3 marathons a year',
+    why: 'Top marathoners build for two marathons a year.',
+    source: H22,
+    appliedBy: 'Race setup',
+  },
+
+  // F. Health and body
+  {
+    id: 'F1', area: 'F', tier: 'absolute', evidence: 'Coaching practice', beginnerSafe: true,
+    title: 'Pain that changes how you run means stop and use the injury pause',
+    why: 'Injury is the main reason beginners quit. The injury pause freezes your streak so you never have to run through pain.',
+    source: 'Relph 2023',
+    appliedBy: 'Injury pause',
+  },
+  {
+    id: 'F2', area: 'F', tier: 'absolute', evidence: 'Coaching practice', beginnerSafe: true,
+    title: 'Fever, or symptoms below the neck (chest, body aches): no running. A head cold only: easy running at most',
+    why: 'The widely used “neck check” in sports medicine.',
+    appliedBy: 'Sick check-in',
+  },
+  {
+    id: 'F3', area: 'F', tier: 'guideline', evidence: 'Moderate',
+    title: 'Strength training 2 to 3 times a week, lighter in race weeks',
+    why: 'Improved running economy by about 2 to 8% in most studies.',
+    source: 'Blagrove 2018',
+  },
+  { id: 'F4', area: 'F', tier: 'tip', evidence: 'Limited', title: 'Aim for 8 hours of sleep', why: 'Young athletes sleeping under 8 hours were injured more often.', source: 'Gao 2019' },
+  { id: 'F5', area: 'F', tier: 'tip', evidence: 'Strong', title: 'Eat enough to fuel your training', why: 'Under-fuelling harms health and performance.', source: 'IOC consensus 2023' },
+
+  // G. Beginners
+  {
+    id: 'G1', area: 'G', tier: 'absolute', evidence: 'Coaching practice', beginnerSafe: true,
+    title: 'Consistency first: a weekly run count, any days, any length',
+    why: 'Most beginners quit, so staying with it is the first goal.',
+    source: 'Relph 2023',
+    appliedBy: 'Weekly run count',
+  },
+  {
+    id: 'G2', area: 'G', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'All runs easy until harder training unlocks',
+    why: 'Builds the base before intensity.',
+    appliedBy: 'Unlock path',
+    check: ({ workouts, stage }) => {
+      const locked = workouts.find((w) => notRace(w) && CATALOG[w.type].unlockStage > stage);
+      return locked ? [{ kind: 'limit', workoutId: locked.id, fixes: ['easy', 'remove'], message: `${CATALOG[locked.type].label} hasn't unlocked yet. Keep it easy for now.` }] : [];
+    },
+  },
+  {
+    id: 'G3', area: 'G', tier: 'guideline', evidence: 'Limited',
+    title: 'Start small and progress slowly: run-walk is fine, and the first week stays short',
+    why: 'Heavier novices running over 3 km in week one had more injuries. Couch-to-5k dropouts cited a jump at week 5.',
+    source: 'Nielsen 2014; Relph 2023',
+    check: ({ runner, workouts, week }) => {
+      if (runner.experience !== 'none' || week.index > 5) return [];
+      const big = workouts.find((w) => notRace(w) && maxMinutesOf(w) > (week.index === 0 ? 30 : 40));
+      return big ? [{ kind: 'limit', workoutId: big.id, message: `${dayName(big.date)}'s run is long for your first weeks. Start with 20 to 30 minutes, run-walk is fine.` }] : [];
+    },
+  },
+  {
+    id: 'G4', area: 'G', tier: 'absolute', evidence: 'Moderate', beginnerSafe: true,
+    title: 'B1, F1 and F2 apply from the first run',
+    why: 'Safety codes hold for everyone.',
+    source: 'Frandsen 2025',
+    appliedBy: 'Always on',
+  },
+];
+
+// Engine --------------------------------------------------------------------
+
+export interface CheckInput {
+  plan: Plan;
+  goal: Goal;
+  runner: Pick<Runner, 'experience' | 'mode'>;
+  runs?: FinishedRun[];
+  /** Unlock stage (G2). Defaults to everything unlocked. */
+  stage?: number;
+  /** Absolute beginner on the weekly run count: only beginner-safe codes run. */
+  simple?: boolean;
+}
+
+function contextFor({ plan, goal, runner, runs = [], stage = 5 }: CheckInput, weekIndex: number): RuleContext {
+  const week = plan.weeks[weekIndex];
+  const phase = plan.phases.find((p) => weekIndex >= p.startWeek && weekIndex <= p.endWeek);
+  const of = (i: number) => (plan.weeks[i] ? { week: plan.weeks[i], workouts: plan.workouts.filter((w) => w.weekIndex === i) } : undefined);
+  return {
+    plan, goal, runner, runs, stage, week,
+    weekInPhase: weekIndex - (phase?.startWeek ?? 0),
+    workouts: plan.workouts.filter((w) => w.weekIndex === weekIndex),
+    previous: of(weekIndex - 1),
+    twoBack: of(weekIndex - 2),
+  };
+}
+
+const applies = (r: Rule, ctx: RuleContext) =>
+  (!r.phases || r.phases.includes(ctx.week.phase)) && (!r.distances || (ctx.goal.race ? r.distances.includes(ctx.goal.race.distance) : false));
+
+const TIER_ORDER: Record<Tier, number> = { absolute: 0, guideline: 1, tip: 2 };
+
+export function checkWeek(input: CheckInput, weekIndex: number, rules: Rule[] = RULES): Finding[] {
+  if (!input.plan.weeks[weekIndex]) return [];
+  const ctx = contextFor(input, weekIndex);
+  const out: Finding[] = [];
+  for (const r of rules) {
+    if (!r.check) continue;
+    if (input.simple && !r.beginnerSafe) continue;
+    if (!applies(r, ctx)) continue;
+    for (const f of r.check(ctx)) out.push({ ...f, ruleId: r.id, tier: r.tier });
+  }
+  return out.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || (a.kind === b.kind ? 0 : a.kind === 'limit' ? -1 : 1));
+}
+
+export type WeekStatus = 'ready' | 'needs' | 'broken';
+/** broken: an absolute code is broken. needs: an absolute code still needs something. */
+export function weekStatus(findings: Finding[]): WeekStatus {
+  if (findings.some((f) => f.tier === 'absolute' && f.kind === 'limit')) return 'broken';
+  if (findings.some((f) => f.tier === 'absolute')) return 'needs';
+  return 'ready';
+}
+
+export const ruleById = (id: string) => RULES.find((r) => r.id === id);
+
+/** Rules that flag one run; the others judge the week as a whole. */
+const PER_RUN = new Set(['A3', 'A4', 'A6', 'A7', 'A8', 'B1', 'C1', 'C4', 'D2', 'D3', 'D6', 'E2', 'E4', 'G2', 'G3']);
+
+export type Verdict = 'good' | 'ok' | 'warn' | 'blocked';
+
+/**
+ * How a change would land: runs the rules before and after on the changed
+ * week and the two after it (B2 looks two weeks back), and reports the worst
+ * new limit. A blocked change can't be saved.
+ */
+export function judgeChange(input: CheckInput, after: Plan, weekIndex: number): { verdict: Verdict; reason: string; ruleId?: string } {
+  const key = (f: Finding) => `${f.ruleId}:${PER_RUN.has(f.ruleId) ? f.workoutId : ''}`;
+  const added: Finding[] = [];
+  for (let i = weekIndex; i <= weekIndex + 2; i++) {
+    const old = new Set(checkWeek(input, i).map(key));
+    added.push(...checkWeek({ ...input, plan: after }, i).filter((f) => f.kind === 'limit' && !old.has(key(f))));
+  }
+  added.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier]);
+  const worst = added[0];
+  if (!worst) return { verdict: 'good', reason: 'fits your codes' };
+  const verdict = worst.tier === 'absolute' ? 'blocked' : worst.tier === 'guideline' ? 'warn' : 'ok';
+  return { verdict, reason: `${worst.ruleId}: ${worst.message}`, ruleId: worst.ruleId };
+}
+
+export function typesFor(stage: number): WorkoutType[] {
+  return (Object.keys(CATALOG) as WorkoutType[]).filter((t) => t !== 'showup' && t !== 'timetrial' && CATALOG[t].unlockStage <= stage);
+}
