@@ -1,9 +1,12 @@
 /**
- * App state: one reducer over the core building blocks, persisted locally.
- * A backend replaces the persistence layer later; screens only use the hooks.
+ * App state: one reducer over the core building blocks. It is saved on the
+ * device first (works offline) and mirrored to Supabase (data/cloudSync.ts).
+ * Screens only use the hooks.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+
+import { clearState, ensureUser, pullState, pushState, type SyncStatus } from '@/data/cloudSync';
 
 import { addDays, mondayOf, todayISO } from '@/domain/dates';
 import { computeStreak, levelFor, matchRun, weekCap, protectorsEarned, unlockedStage, weekResults, xpForRun, type XpBreakdown } from '@/domain/habitEngine';
@@ -314,32 +317,72 @@ interface Ctx {
   state: State;
   dispatch: (a: Action) => void;
   ready: boolean;
+  /** Where the cloud copy stands. */
+  sync: SyncStatus;
 }
 
 const StoreContext = createContext<Ctx | null>(null);
 
+/** Gives up on a cloud call that takes too long, so the app never waits on the network to open. */
+function within<T>(ms: number, p: Promise<T>): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [ready, setReady] = useState(false);
+  const [sync, setSync] = useState<SyncStatus>('off');
+  const userId = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wasOnboarded = useRef(false);
 
+  // Load: the device copy first; if there is none, the runner's cloud copy.
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
-        if (raw) {
-          const parsed = JSON.parse(raw) as State;
-          if (parsed.version === 1) dispatch({ type: 'hydrate', state: parsed });
+    (async () => {
+      let local: State | null = null;
+      try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? (JSON.parse(raw) as State) : null;
+        if (parsed?.version === 1) local = parsed;
+      } catch {}
+      if (local) dispatch({ type: 'hydrate', state: local });
+      try {
+        setSync('connecting');
+        userId.current = await within(8000, ensureUser());
+        if (!userId.current) return setSync('off');
+        if (!local?.onboarded) {
+          const cloud = await within(8000, pullState(userId.current));
+          if (cloud) dispatch({ type: 'hydrate', state: { ...initialState, ...cloud, onboarded: true, friends: FRIENDS, league: league(cloud.runner.name) } });
         }
-      })
-      .catch(() => {})
-      .finally(() => setReady(true));
+        setSync('synced');
+      } catch {
+        setSync('error');
+      } finally {
+        setReady(true);
+      }
+    })();
   }, []);
 
+  // Save: on the device right away, to the cloud a moment after changes settle.
   useEffect(() => {
     if (!ready) return;
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
+    const uid = userId.current;
+    // Only an explicit "Start over" (onboarded, then not) clears the cloud copy.
+    const startedOver = wasOnboarded.current && !state.onboarded;
+    wasOnboarded.current = state.onboarded;
+    if (!uid || (!state.onboarded && !startedOver)) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setSync('syncing');
+      const job = state.onboarded
+        ? pushState(uid, { runner: state.runner, goal: state.goal, plan: state.plan, runs: state.runs, quests: state.quests, pausedWeeks: state.pausedWeeks })
+        : clearState(uid);
+      job.then(() => setSync('synced')).catch(() => setSync('error'));
+    }, 1500);
   }, [state, ready]);
 
-  return <StoreContext.Provider value={{ state, dispatch, ready }}>{children}</StoreContext.Provider>;
+  return <StoreContext.Provider value={{ state, dispatch, ready, sync }}>{children}</StoreContext.Provider>;
 }
 
 export function useStore() {

@@ -4,6 +4,7 @@
 import { router } from 'expo-router';
 import { Pressable, Switch, View } from 'react-native';
 
+import type { SyncStatus } from '@/data/cloudSync';
 import { DAY_SHORT } from '@/domain/dates';
 import { SYNC_WINDOW_DAYS, WATCHES } from '@/domain/syncEngine';
 import type { RunnerMode } from '@/domain/types';
@@ -17,6 +18,21 @@ const MODES: { id: RunnerMode; title: string; sub: string; icon: string; color: 
   { id: 'improver', title: 'Improver', sub: 'A ready-made plan you can rearrange', icon: 'walk', color: '#3B82F6' },
   { id: 'self-planner', title: 'Self-planner', sub: 'Full calendar, phases and catalog', icon: 'rocket', color: C.xp },
 ];
+
+const SYNC_LINE: Record<SyncStatus, string> = {
+  off: 'Saved on this device only',
+  connecting: 'Connecting…',
+  syncing: 'Saving your plan and runs…',
+  synced: 'Your plan and runs are backed up',
+  error: "Couldn’t reach the cloud. Saved on this device, will retry",
+};
+const SYNC_PILL: Record<SyncStatus, { text: string; color: string; tint: string }> = {
+  off: { text: 'Local', color: C.muted, tint: C.bg },
+  connecting: { text: '…', color: C.muted, tint: C.bg },
+  syncing: { text: 'Saving', color: C.xp, tint: C.xpTint },
+  synced: { text: 'Synced', color: C.successDark, tint: C.successTint },
+  error: { text: 'Offline', color: '#B45309', tint: C.warnTint },
+};
 
 function Row({ icon, title, sub, right, onPress }: { icon: string; title: string; sub?: string; right?: React.ReactNode; onPress?: () => void }) {
   return (
@@ -36,7 +52,7 @@ function Row({ icon, title, sub, right, onPress }: { icon: string; title: string
 }
 
 export default function Profile() {
-  const { state, dispatch } = useStore();
+  const { state, dispatch, sync } = useStore();
   const r = state.runner;
   const g = state.goal;
 
@@ -90,6 +106,11 @@ export default function Profile() {
         <Row icon="notifications" title="Run-day reminders" sub="One nudge on run days, never on rest days" right={<Switch value={r.reminders} onValueChange={(on) => dispatch({ type: 'setReminders', on })} trackColor={{ true: C.success, false: C.line }} thumbColor="#fff" />} />
         <Row icon="bandage" title="Injury pause" sub="Freezes your streak without using protectors" right={<Switch value={r.injuryPaused} onValueChange={() => dispatch({ type: 'toggleInjuryPause' })} trackColor={{ true: C.shield, false: C.line }} thumbColor="#fff" />} />
         <Row icon="phone-portrait" title="Home-screen widget" sub="Offered after your first run" right={<Pill text="Soon" color={C.muted} tint={C.bg} />} />
+      </Card>
+
+      <SectionTitle>Your data</SectionTitle>
+      <Card>
+        <Row icon="cloud-done" title="Cloud backup" sub={SYNC_LINE[sync]} right={<Pill text={SYNC_PILL[sync].text} color={SYNC_PILL[sync].color} tint={SYNC_PILL[sync].tint} />} />
       </Card>
 
       <View style={{ marginTop: S.xl }}>
