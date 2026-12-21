@@ -9,18 +9,47 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, w
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DAY_LONG, DAY_SHORT, addDays, mondayOf, todayISO, weekday } from '@/domain/dates';
-import { addWorkout, createBlock, defaultRange } from '@/domain/planEngine';
+import { placeRunner } from '@/domain/abilityEngine';
+import { addWorkout, createBlock, defaultRange, type Sizing } from '@/domain/planEngine';
 import { capRange, MIN_BLOCK_WEEKS } from '@/domain/guardrails';
 import { WeekBuilder } from '@/ui/weekBuilder';
 import { WATCHES } from '@/domain/syncEngine';
-import type { Goal, RaceDistance, Runner, WatchBrand } from '@/domain/types';
+import type { Goal, RaceDistance, RunnerMode, WatchBrand } from '@/domain/types';
+import { supabase } from '@/lib/supabase';
 import { useStore, type OnboardingAnswers } from '@/state/store';
 import { CloseButton } from '@/ui/chrome';
 import { PopBadge } from '@/ui/graphics';
+import { InstallGuide } from '@/ui/installGuide';
 import { Button, Card, Chip, Icon, OptionCard, ProgressBar, Rise, Txt } from '@/ui/kit';
+import { RuleInfo } from '@/ui/ruleInfo';
 import { C, F, R, S } from '@/ui/theme';
 
-type StepId = 'welcome' | 'name' | 'why' | 'where' | 'detail' | 'injury' | 'days' | 'race' | 'plan' | 'watch' | 'reminders';
+type StepId = 'welcome' | 'name' | 'why' | 'where' | 'detail' | 'level' | 'injury' | 'days' | 'race' | 'plan' | 'watch' | 'reminders';
+
+/** Weekly distance buckets: what runners can answer without a spreadsheet. */
+const WEEKLY: { km: number; label: string }[] = [
+  { km: 0, label: 'None yet' },
+  { km: 3, label: 'Under 5 km' },
+  { km: 7, label: '5–10 km' },
+  { km: 15, label: '10–20 km' },
+  { km: 25, label: '20–30 km' },
+  { km: 37, label: '30–45 km' },
+  { km: 52, label: '45–60 km' },
+  { km: 70, label: '60 km +' },
+];
+const LONGEST: { km: number; label: string }[] = [
+  { km: 3, label: 'Under 5 km' },
+  { km: 7, label: '5–8 km' },
+  { km: 10, label: '8–12 km' },
+  { km: 15, label: '12–18 km' },
+  { km: 21, label: '18–25 km' },
+  { km: 28, label: '25 km +' },
+];
+const MODE_INFO: Record<RunnerMode, { title: string; icon: string; color: string; line: string }> = {
+  beginner: { title: 'Beginner', icon: 'footsteps', color: C.success, line: 'A weekly run count, run/walk welcome. New kinds of runs unlock as you level up.' },
+  improver: { title: 'Improver', icon: 'walk', color: '#3B82F6', line: 'You build your weeks with RunnX checking them. Harder sessions unlock step by step.' },
+  'self-planner': { title: 'Self-planner', icon: 'rocket', color: C.xp, line: 'Everything unlocked: full blocks, phases and the whole workout catalog.' },
+};
 
 const TIMES: { id: Goal['habit']['time']; label: string; at: string }[] = [
   { id: 'morning', label: 'Morning', at: '7am' },
@@ -72,6 +101,8 @@ export default function Onboarding() {
     name: '',
     why: 'habit',
     experience: 'none',
+    weeklyKm: 0,
+    runsPerWeekNow: 0,
     canJog10: true,
     injury: false,
     runsPerWeek: 3,
@@ -83,19 +114,29 @@ export default function Onboarding() {
     firstWeek: [],
   });
   const [why, setWhy] = useState<Goal['why'] | null>(null);
-  const [exp, setExp] = useState<Runner['experience'] | null>(null);
-  const [detail, setDetail] = useState<string | null>(null);
+  const [weeklyKm, setWeeklyKm] = useState<number | null>(null);
+  const [runsNow, setRunsNow] = useState<number | null>(null);
+  const [can30, setCan30] = useState<boolean | null>(null);
+  const [longest, setLongest] = useState<number | null>(null);
   const [injury, setInjury] = useState<boolean | null>(null);
   const [raceKind, setRaceKind] = useState<'none' | 'race' | 'timetrial' | null>(null);
   const [distance, setDistance] = useState<RaceDistance>('5k');
   const [weeksOut, setWeeksOut] = useState(8);
   const [watch, setWatch] = useState<WatchBrand | 'none' | null>(null);
 
+  // Placement comes from facts (weekly distance, runs a week), not a self-rating, and is final.
+  const lowVolume = weeklyKm !== null && (weeklyKm < 10 || (runsNow ?? 0) === 0);
+  const placement = useMemo(
+    () => (weeklyKm === null || runsNow === null ? null : placeRunner({ weeklyKm, runsPerWeek: runsNow, longestRecentRunKm: longest ?? undefined, canRun30MinNonstop: lowVolume ? can30 === true : true })),
+    [weeklyKm, runsNow, longest, can30, lowVolume],
+  );
+  const exp = placement?.experience ?? null;
+  const sizing = useMemo<Sizing>(() => ({ experience: exp ?? 'some', weeklyKm: weeklyKm ?? undefined, runsPerWeekNow: runsNow ?? undefined }), [exp, weeklyKm, runsNow]);
   // Absolute beginners don't build a plan: they pick a weekly run count instead, and skip races for now.
   const simple = exp === 'none';
   const steps: StepId[] = simple
-    ? ['welcome', 'name', 'why', 'where', 'detail', 'injury', 'days', 'plan', 'watch', 'reminders']
-    : ['welcome', 'name', 'why', 'where', 'detail', 'injury', 'days', 'race', 'plan', 'watch', 'reminders'];
+    ? ['welcome', 'name', 'why', 'where', 'detail', 'level', 'injury', 'days', 'plan', 'watch', 'reminders']
+    : ['welcome', 'name', 'why', 'where', 'detail', 'level', 'injury', 'days', 'race', 'plan', 'watch', 'reminders'];
   const step = steps[i];
   const set = (patch: Partial<OnboardingAnswers>) => setA((p) => ({ ...p, ...patch }));
 
@@ -110,8 +151,9 @@ export default function Onboarding() {
     welcome: true,
     name: a.name.trim().length > 0,
     why: !!why,
-    where: !!exp,
-    detail: !!detail,
+    where: weeklyKm !== null && runsNow !== null,
+    detail: lowVolume ? can30 !== null : longest !== null,
+    level: !!placement,
     injury: injury !== null,
     days: simple ? a.runsPerWeek >= 1 : a.days.length >= 1,
     race: raceKind !== null && (raceKind === 'none' || weeksOut >= MIN_BLOCK_WEEKS[distance]),
@@ -129,7 +171,23 @@ export default function Onboarding() {
   const finish = (reminders: boolean) => {
     dispatch({
       type: 'onboard',
-      answers: { ...a, runsPerWeek: simple ? a.runsPerWeek : Math.max(a.days.length, a.firstWeek.length), race: simple ? undefined : race, firstWeek: simple ? [] : a.firstWeek, why: why ?? 'habit', experience: exp ?? 'none', canJog10: exp !== 'none' || detail === 'yes', injury: !!injury, watches: watch && watch !== 'none' ? [watch] : [], reminders },
+      answers: {
+        ...a,
+        runsPerWeek: simple ? a.runsPerWeek : Math.max(a.days.length, a.firstWeek.length),
+        race: simple ? undefined : race,
+        firstWeek: simple ? [] : a.firstWeek,
+        why: why ?? 'habit',
+        experience: exp ?? 'none',
+        mode: placement?.mode,
+        levelReason: placement?.reason,
+        weeklyKm: weeklyKm ?? 0,
+        runsPerWeekNow: runsNow ?? 0,
+        longestRecentKm: longest ?? undefined,
+        canJog10: exp !== 'none' || can30 === true,
+        injury: !!injury,
+        watches: watch && watch !== 'none' ? [watch] : [],
+        reminders,
+      },
     });
     router.replace('/today');
   };
@@ -187,36 +245,72 @@ export default function Onboarding() {
 
             {step === 'where' && (
               <Rise>
-                <Coach text="How much do you run right now?" />
-                <View style={{ gap: S.md }}>
-                  <OptionCard selected={exp === 'none'} onPress={() => { setExp('none'); setDetail(null); }} title="Not yet" subtitle="Brand new, or it's been ages" icon="footsteps" color={C.success} />
-                  <OptionCard selected={exp === 'some'} onPress={() => { setExp('some'); setDetail(null); }} title="A bit" subtitle="I run sometimes, not consistently" icon="walk" color="#3B82F6" />
-                  <OptionCard selected={exp === 'lots'} onPress={() => { setExp('lots'); setDetail(null); }} title="A lot" subtitle="I run most weeks and have used plans" icon="rocket" color={C.xp} />
+                <Coach text="Over the last month, how far do you run in a typical week?" />
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+                  {WEEKLY.map((o) => (
+                    <Chip key={o.km} label={o.label} selected={weeklyKm === o.km} onPress={() => { setWeeklyKm(o.km); if (o.km === 0) setRunsNow(0); }} color="#3B82F6" />
+                  ))}
                 </View>
+                <Txt v="label" color={C.muted} style={{ marginTop: S.xl, marginBottom: S.sm }}>And how many runs a week?</Txt>
+                <View style={{ flexDirection: 'row', gap: S.sm, justifyContent: 'space-between' }}>
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
+                    <View key={n} style={{ flex: 1 }}>
+                      <Chip label={n === 7 ? '7+' : `${n}`} selected={runsNow === n} onPress={() => setRunsNow(n)} color="#3B82F6" />
+                    </View>
+                  ))}
+                </View>
+                <Teach text="Real numbers beat labels. RunnX sizes your runs from these, then keeps adjusting from the runs you log." />
               </Rise>
             )}
 
             {step === 'detail' && (
               <Rise>
-                {exp === 'none' ? (
+                {lowVolume ? (
                   <>
-                    <Coach text="Can you jog for 10 minutes without stopping?" />
+                    <Coach text="Can you run for 30 minutes without stopping?" />
                     <View style={{ gap: S.md }}>
-                      <OptionCard selected={detail === 'yes'} onPress={() => setDetail('yes')} title="Yes, I think so" icon="checkmark-circle" color={C.success} />
-                      <OptionCard selected={detail === 'no'} onPress={() => setDetail('no')} title="Not yet" subtitle="We'll start with run / walk" icon="walk" color={C.success} />
+                      <OptionCard selected={can30 === true} onPress={() => setCan30(true)} title="Yes" icon="checkmark-circle" color={C.success} />
+                      <OptionCard selected={can30 === false} onPress={() => setCan30(false)} title="Not yet" subtitle="We'll start with run/walk" icon="walk" color={C.success} />
                     </View>
-                    {detail === 'no' && <Teach text="Walking breaks aren't cheating. They are how almost every runner starts." />}
+                    {can30 === false && <Teach text="Walking breaks aren't cheating. They are how almost every runner starts." />}
                   </>
                 ) : (
                   <>
-                    <Coach text={exp === 'some' ? "What's your longest run lately?" : 'Roughly how far do you run a week?'} />
-                    <View style={{ gap: S.md }}>
-                      {(exp === 'some' ? ['Under 5 km', '5 to 10 km', '10 km or more'] : ['20 to 35 km', '35 to 60 km', '60 km or more']).map((o) => (
-                        <OptionCard key={o} selected={detail === o} onPress={() => setDetail(o)} title={o} compact color={exp === 'some' ? '#3B82F6' : C.xp} />
+                    <Coach text="What's your longest run in the last month?" />
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+                      {LONGEST.map((o) => (
+                        <Chip key={o.km} label={o.label} selected={longest === o.km} onPress={() => setLongest(o.km)} color="#3B82F6" />
                       ))}
                     </View>
+                    <Teach text="Your longest recent run sets a safe ceiling: no run more than about 10% longer for now." />
                   </>
                 )}
+              </Rise>
+            )}
+
+            {step === 'level' && placement && (
+              <Rise>
+                <Coach text="Here's where you start." />
+                <Card color={MODE_INFO[placement.mode].color + '14'} border={MODE_INFO[placement.mode].color} style={{ gap: S.sm }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+                    <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: MODE_INFO[placement.mode].color, alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name={MODE_INFO[placement.mode].icon} size={28} color="#fff" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Txt v="label" color={MODE_INFO[placement.mode].color}>Your level</Txt>
+                      <Txt v="h1">{MODE_INFO[placement.mode].title}</Txt>
+                    </View>
+                  </View>
+                  <Txt v="body" color={C.inkSoft}>{placement.reason}</Txt>
+                  <Txt v="small" color={C.inkSoft}>{MODE_INFO[placement.mode].line}</Txt>
+                  {!simple && (
+                    <View style={{ flexDirection: 'row', gap: S.sm, marginTop: 4 }}>
+                      <Pill2 label="Easy runs" value={`${placement.easyRunKm.min}–${placement.easyRunKm.max} km`} />
+                      <Pill2 label="Long run" value={`${placement.longRunKm.min}–${placement.longRunKm.max} km`} />
+                    </View>
+                  )}
+                </Card>
+                <Teach text="Your level is set from these answers, so RunnX can coach you the right way. From here, your heart rate, pace and cadence keep it up to date as you improve." />
               </Rise>
             )}
 
@@ -242,6 +336,7 @@ export default function Onboarding() {
                   ))}
                 </View>
                 <Teach text={`${a.runsPerWeek} run${a.runsPerWeek > 1 ? 's' : ''} a week, whenever suits you. Ten minutes counts. Showing up is the whole game.`} />
+                <Teach text="This isn't a lifetime commitment. Change it any week as you find your rhythm." />
               </Rise>
             )}
 
@@ -261,6 +356,7 @@ export default function Onboarding() {
                     </View>
                   ))}
                 </View>
+                <Teach text="These days aren't a lifetime commitment. Pick what works right now; you can move any run, any week, whenever life changes." />
                 {a.days.length > 0 && (
                   <Teach text={a.days.length >= 5 ? 'Most of these will be easy. Easy days are where most of your fitness is built.' : `${a.days.length} run${a.days.length > 1 ? 's' : ''} a week. Easy days are where most of your fitness is built.`} />
                 )}
@@ -287,9 +383,12 @@ export default function Onboarding() {
                         <Chip key={w} label={`${w} wks`} selected={weeksOut === w} onPress={() => setWeeksOut(w)} color={C.flame} />
                       ))}
                     </View>
-                    <Txt v="tiny" color={C.muted}>
-                      Code C2: a {DISTANCES.find((d) => d.id === distance)?.label} block needs at least {MIN_BLOCK_WEEKS[distance]} weeks, so there’s time to build and taper safely.
-                    </Txt>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Txt v="tiny" color={C.muted} style={{ flex: 1 }}>
+                        A {DISTANCES.find((d) => d.id === distance)?.label} block needs at least {MIN_BLOCK_WEEKS[distance]} weeks, so there’s time to build and taper safely. You can change the date later.
+                      </Txt>
+                      <RuleInfo id="C2" />
+                    </View>
                     {tooBig && (
                       <Card color={C.warnTint} border="#FCD9A0">
                         <Txt v="h3" color="#92400E">Let’s be honest with each other</Txt>
@@ -306,7 +405,7 @@ export default function Onboarding() {
 
             {step === 'plan' && simple && <GoalReveal runs={a.runsPerWeek} />}
             {step === 'plan' && !simple && (
-              <FirstWeek experience={exp ?? 'some'} goal={{ why: why ?? 'habit', habit: { runsPerWeek: a.days.length, days: a.days, time: a.time }, race }} days={a.days} firstWeek={a.firstWeek} onChange={(firstWeek) => set({ firstWeek })} />
+              <FirstWeek sizing={sizing} goal={{ why: why ?? 'habit', habit: { runsPerWeek: a.days.length, days: a.days, time: a.time }, race }} days={a.days} firstWeek={a.firstWeek} onChange={(firstWeek) => set({ firstWeek })} />
             )}
 
             {step === 'watch' && (
@@ -346,7 +445,11 @@ export default function Onboarding() {
 
           <View style={{ padding: S.lg, gap: S.sm, borderTopWidth: step === 'welcome' ? 0 : 2, borderTopColor: C.line }}>
             {step === 'welcome' ? (
-              <Button title="Get started" color="#fff" textColor={C.brand} onPress={next} />
+              <>
+                <Button title="Get started" color="#fff" textColor={C.brand} onPress={next} />
+                {supabase && <Button title="I already have an account" variant="ghost" color="#fff" onPress={() => router.push('/account')} />}
+                <InstallGuide onBrand />
+              </>
             ) : step === 'reminders' ? (
               <>
                 <Button title="Yes, remind me" color={C.xp} onPress={() => finish(true)} />
@@ -411,14 +514,24 @@ function GoalReveal({ runs }: { runs: number }) {
   );
 }
 
+function Pill2({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: '#fff', borderRadius: R.md, padding: S.sm, alignItems: 'center' }}>
+      <Txt v="tiny" color={C.muted}>{label.toUpperCase()}</Txt>
+      <Txt v="h3">{value}</Txt>
+    </View>
+  );
+}
+
 /** Everyone else builds their own first week, with the guardrails checking live. */
-function FirstWeek({ experience, goal, days, firstWeek, onChange }: { experience: Runner['experience']; goal: Goal; days: number[]; firstWeek: OnboardingAnswers['firstWeek']; onChange: (w: OnboardingAnswers['firstWeek']) => void }) {
+function FirstWeek({ sizing, goal, days, firstWeek, onChange }: { sizing: Sizing; goal: Goal; days: number[]; firstWeek: OnboardingAnswers['firstWeek']; onChange: (w: OnboardingAnswers['firstWeek']) => void }) {
   const start = mondayOf(todayISO());
+  const experience = sizing.experience;
   const plan = useMemo(() => {
-    let p = createBlock({ runner: { experience }, goal, startDate: start });
-    for (const r of firstWeek) p = addWorkout(p, 0, addDays(start, r.day), r.type, r.range ?? defaultRange(r.type, experience, goal), goal);
+    let p = createBlock({ runner: sizing, goal, startDate: start });
+    for (const r of firstWeek) p = addWorkout(p, 0, addDays(start, r.day), r.type, r.range ?? defaultRange(r.type, sizing, goal), goal, r.variant);
     return p;
-  }, [experience, goal, start, firstWeek]);
+  }, [sizing, goal, start, firstWeek]);
   const mode = experience === 'lots' ? 'self-planner' : 'improver';
   return (
     <View>
@@ -426,7 +539,7 @@ function FirstWeek({ experience, goal, days, firstWeek, onChange }: { experience
         <Txt v="label" color={C.brand}>Build your first week</Txt>
         <Txt v="h1" style={{ marginTop: 4 }}>You plan it. RunnX checks it.</Txt>
         <Txt v="body" color={C.inkSoft} style={{ marginTop: 6, marginBottom: S.lg }}>
-          Tap your run days to add runs. Each choice is checked against RunnX’s running codes, with the reason.
+          Tap a day to add a run. RunnX checks each choice and tells you why. You can change all of it later.
         </Txt>
       </Rise>
       <WeekBuilder
@@ -434,9 +547,9 @@ function FirstWeek({ experience, goal, days, firstWeek, onChange }: { experience
         weekIndex={0}
         today="0000-00-00"
         stage={5}
-        experience={experience}
+        sizing={sizing}
         preferredDays={days}
-        onAdd={(date, type, range) => onChange([...firstWeek, { day: weekday(date), type, range }])}
+        onAdd={(date, type, range, variant) => onChange([...firstWeek, { day: weekday(date), type, range, variant }])}
         onFix={(f, fix) => {
           const w = plan.workouts.find((x) => x.id === f.workoutId);
           if (!w) return;

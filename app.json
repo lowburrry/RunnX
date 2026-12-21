@@ -27,7 +27,7 @@
     },
     "web": {
       "output": "single",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./public/icons/runnx-192.png"
     },
     "plugins": [
       [

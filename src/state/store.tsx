@@ -7,8 +7,10 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useS
 
 import { addDays, mondayOf, todayISO } from '@/domain/dates';
 import { computeStreak, levelFor, matchRun, weekCap, protectorsEarned, unlockedStage, weekResults, xpForRun, type XpBreakdown } from '@/domain/habitEngine';
-import { addWorkout, copyWeek, createBlock, defaultRange, moveWorkout, removeWorkout, resizeWorkout, swapWorkout } from '@/domain/planEngine';
+import { addWorkout, copyWeek, createBlock, defaultRange, moveWorkout, removeWorkout, resizeWorkout, swapWorkout, type VariantPick } from '@/domain/planEngine';
+import { profileFromPlacement, updateProfile, type AbilityProfile, type RunSample } from '@/domain/abilityEngine';
 import { applySync } from '@/domain/syncEngine';
+import { accountEmail, supabase } from '@/lib/supabase';
 import { loadCloud, saveCloud, type SyncStatus } from '@/state/cloud';
 import type { FinishedRun, Friend, Goal, LeagueMember, Plan, Quest, Range, Runner, RunnerMode, RunSource, WatchBrand, WorkoutType } from '@/domain/types';
 
@@ -16,6 +18,12 @@ export interface OnboardingAnswers {
   name: string;
   why: Goal['why'];
   experience: Runner['experience'];
+  /** Level decided from the answers below; runners can't change it later. */
+  mode?: RunnerMode;
+  levelReason?: string;
+  weeklyKm: number;
+  runsPerWeekNow: number;
+  longestRecentKm?: number;
   canJog10: boolean;
   injury: boolean;
   runsPerWeek: number;
@@ -25,7 +33,7 @@ export interface OnboardingAnswers {
   watches: WatchBrand[];
   reminders: boolean;
   /** The runner's own first week: which run on which weekday (0 = Monday). */
-  firstWeek: { day: number; type: WorkoutType; range?: Range }[];
+  firstWeek: { day: number; type: WorkoutType; range?: Range; variant?: VariantPick }[];
 }
 
 export interface RunResult {
@@ -51,7 +59,32 @@ interface State {
   friends: Friend[];
   league: LeagueMember[];
   pausedWeeks: number[];
+  /** Workouts the runner made themselves, by category. */
+  customWorkouts: CustomWorkout[];
+  /** Extra distances (km) to track personal bests for, besides the standard ones. */
+  prDistances: number[];
+  /** RunnX's memory of the runner's ability, recalibrated from every run. */
+  profile: AbilityProfile | null;
   lastResult?: RunResult;
+}
+
+/** Finished runs as the ability engine reads them. */
+export function runSamples(runs: FinishedRun[], plan: Plan | null): RunSample[] {
+  return runs.map((r) => ({
+    date: r.date,
+    distanceKm: r.distanceKm,
+    durationMin: r.durationMin,
+    avgHr: r.avgHr,
+    maxHr: r.maxHr,
+    cadence: r.cadence,
+    effort: r.effort,
+    isRace: r.isRace,
+    workoutType: plan?.workouts.find((w) => w.id === r.plannedWorkoutId)?.type,
+  }));
+}
+
+export interface CustomWorkout extends VariantPick {
+  type: WorkoutType;
 }
 
 type Action =
@@ -60,12 +93,15 @@ type Action =
   | { type: 'finishRun'; workoutId?: string; distanceKm: number; durationMin: number; source: RunSource; showUp?: boolean }
   | { type: 'rateEffort'; runId: string; effort: number }
   | { type: 'move'; id: string; date: string }
-  | { type: 'addRun'; weekIndex: number; date: string; workoutType: WorkoutType; range?: Range }
+  | { type: 'addRun'; weekIndex: number; date: string; workoutType: WorkoutType; range?: Range; variant?: VariantPick }
   | { type: 'resize'; id: string; range: Range }
   | { type: 'removeRun'; id: string }
   | { type: 'copyWeek'; from: number; to: number }
   | { type: 'swap'; id: string; to: WorkoutType }
-  | { type: 'setMode'; mode: RunnerMode }
+  | { type: 'saveCustomWorkout'; workout: CustomWorkout }
+  | { type: 'removeCustomWorkout'; id: string }
+  | { type: 'addPrDistance'; km: number }
+  | { type: 'removePrDistance'; km: number }
   | { type: 'toggleWatch'; brand: WatchBrand }
   | { type: 'setReminders'; on: boolean }
   | { type: 'toggleInjuryPause' }
@@ -88,9 +124,13 @@ const initialState: State = {
   friends: [],
   league: [],
   pausedWeeks: [],
+  customWorkouts: [],
+  prDistances: [],
+  profile: null,
 };
 
 function modeFor(a: OnboardingAnswers): RunnerMode {
+  if (a.mode) return a.mode;
   if (a.experience === 'none') return 'beginner';
   if (a.experience === 'some') return 'improver';
   return 'self-planner';
@@ -136,7 +176,7 @@ function seedDemoRuns(plan: Plan, today: string): FinishedRun[] {
         if (date >= today) return;
         const mins = 18 + ((week.index + i) % 3) * 3;
         const km = Math.round((mins / 7.5) * 10) / 10;
-        runs.push({ id: `demo-${date}`, source: 'app', date, distanceKm: km, durationMin: mins, avgPaceSecPerKm: Math.round((mins * 60) / km), xp: 0, demo: true });
+        runs.push({ id: `demo-${date}`, source: 'app', date, distanceKm: km, durationMin: mins, avgPaceSecPerKm: Math.round((mins * 60) / km), effort: 2, xp: 0, demo: true });
       });
     }
     return runs;
@@ -145,7 +185,11 @@ function seedDemoRuns(plan: Plan, today: string): FinishedRun[] {
     if (w.date >= today) continue;
     const km = w.range.unit === 'km' ? (w.range.min + w.range.max) / 2 : ((w.range.min + w.range.max) / 2) / 7;
     const mins = w.range.unit === 'min' ? (w.range.min + w.range.max) / 2 : km * 6.2;
-    runs.push({ id: `demo-${w.id}`, source: 'watch', date: w.date, distanceKm: Math.round(km * 10) / 10, durationMin: Math.round(mins), avgPaceSecPerKm: Math.round((mins * 60) / km), xp: 0, plannedWorkoutId: w.id, demo: true });
+    const hard = ['tempo', 'threshold', 'intervals', 'vo2max', 'racepace', 'hills'].includes(w.type);
+    runs.push({
+      id: `demo-${w.id}`, source: 'watch', date: w.date, distanceKm: Math.round(km * 10) / 10, durationMin: Math.round(mins), avgPaceSecPerKm: Math.round((mins * 60) / km),
+      avgHr: (hard ? 162 : 142) - w.weekIndex, maxHr: 190, cadence: 166 + w.weekIndex, effort: hard ? 4 : 2, xp: 0, plannedWorkoutId: w.id, demo: true,
+    });
   }
   return runs;
 }
@@ -175,27 +219,48 @@ function reducer(state: State, action: Action): State {
   const today = todayISO();
   switch (action.type) {
     case 'hydrate':
-      return action.state;
+      return { ...initialState, ...action.state };
     case 'reset':
       return initialState;
     case 'onboard': {
       const a = action.answers;
       const mode = modeFor(a);
       const goal: Goal = { why: a.why, habit: { runsPerWeek: a.runsPerWeek, days: a.days, time: a.time }, race: a.race };
-      const runner: Runner = { ...initialState.runner, name: a.name || 'Runner', mode, experience: a.experience, canJog10: a.canJog10, watches: a.watches, reminders: a.reminders };
+      const runner: Runner = {
+        ...initialState.runner,
+        name: a.name || 'Runner',
+        mode,
+        experience: a.experience,
+        weeklyKm: a.weeklyKm,
+        runsPerWeekNow: a.runsPerWeekNow,
+        longestRecentKm: a.longestRecentKm,
+        levelReason: a.levelReason,
+        canJog10: a.canJog10,
+        watches: a.watches,
+        reminders: a.reminders,
+      };
       // Demo: the block starts three weeks back, and those weeks repeat the
       // runner's first week, so the streak and progress screens have history.
       const start = addDays(mondayOf(today), -21);
       let plan = createBlock({ runner, goal, startDate: start });
       for (let w = 0; w <= 3; w++) {
-        for (const r of a.firstWeek) plan = addWorkout(plan, w, addDays(plan.weeks[w].startDate, r.day), r.type, r.range ?? defaultRange(r.type, a.experience, goal), goal);
+        for (const r of a.firstWeek) plan = addWorkout(plan, w, addDays(plan.weeks[w].startDate, r.day), r.type, r.range ?? defaultRange(r.type, runner, goal), goal, r.variant);
       }
       const seeded = withXp(plan, seedDemoRuns(plan, today), today);
       plan = { ...plan, workouts: plan.workouts.map((w) => ({ ...w, finishedRunId: seeded.runs.find((r) => r.plannedWorkoutId === w.id)?.id })) };
       plan = applySync(plan, today, a.watches);
+      const start0 = profileFromPlacement({ weeklyKm: a.weeklyKm, runsPerWeek: a.runsPerWeekNow, longestRecentRunKm: a.longestRecentKm, canRun30MinNonstop: a.canJog10 }, start);
+      const samples = runSamples(seeded.runs, plan);
+      let profile = start0;
+      for (let w = 1; w <= 3; w++) {
+        const upTo = addDays(start, w * 7 - 1);
+        profile = updateProfile(profile, samples.filter((s) => s.date <= upTo), upTo);
+      }
+      profile = updateProfile(profile, samples, today);
       return {
         ...state,
         onboarded: true,
+        profile,
         runner: { ...runner, xp: seeded.xp },
         goal,
         plan,
@@ -215,7 +280,7 @@ function reducer(state: State, action: Action): State {
       const current = results.find((r) => r.week.startDate <= today && addDays(r.week.startDate, 6) >= today);
       const taken = new Set(state.runs.map((r) => r.plannedWorkoutId).filter(Boolean) as string[]);
       const workout = matchRun(plan, { date: today, plannedWorkoutId: action.workoutId }, taken);
-      const xp = xpForRun(action.showUp ? { ...(workout ?? plan.workouts[0]), type: 'showup' } : workout, action, streak, current?.xp ?? 0, current?.xpCap ?? 45);
+      const xp = xpForRun(action.showUp ? { ...(workout ?? plan.workouts[0]), type: 'showup', xpMultiplier: undefined } : workout, action, streak, current?.xp ?? 0, current?.xpCap ?? 45);
       const run: FinishedRun = {
         id: `run-${Date.now()}`,
         source: action.source,
@@ -230,9 +295,11 @@ function reducer(state: State, action: Action): State {
       const newXp = state.runner.xp + xp.total;
       const weekDone = (current?.done ?? 0) + 1;
       const weekTarget = current?.week.targetRuns ?? 3;
+      const runs = [...state.runs, run];
       return {
         ...state,
-        runs: [...state.runs, run],
+        runs,
+        profile: updateProfile(state.profile, runSamples(runs, plan), today),
         runner: { ...state.runner, xp: newXp },
         plan: { ...plan, workouts: plan.workouts.map((w) => (w.id === workout?.id ? { ...w, finishedRunId: run.id, syncStatus: 'done' } : w)) },
         quests: state.quests.map((q) => (q.id === 'week' ? { ...q, goal: weekTarget, progress: Math.min(weekTarget, weekDone) } : q)),
@@ -250,12 +317,15 @@ function reducer(state: State, action: Action): State {
         },
       };
     }
-    case 'rateEffort':
+    case 'rateEffort': {
+      const runs = state.runs.map((r) => (r.id === action.runId ? { ...r, effort: action.effort } : r));
       return {
         ...state,
-        runs: state.runs.map((r) => (r.id === action.runId ? { ...r, effort: action.effort } : r)),
+        runs,
+        profile: updateProfile(state.profile, runSamples(runs, state.plan), today),
         quests: state.quests.map((q) => (q.id === 'effort' ? { ...q, progress: q.goal } : q)),
       };
+    }
     case 'move':
       if (!state.plan) return state;
       return {
@@ -265,12 +335,12 @@ function reducer(state: State, action: Action): State {
       };
     case 'swap':
       if (!state.plan) return state;
-      return { ...state, plan: applySync(swapWorkout(state.plan, action.id, action.to, state.runner.experience), today, state.runner.watches) };
+      return { ...state, plan: applySync(swapWorkout(state.plan, action.id, action.to, state.runner), today, state.runner.watches) };
     case 'addRun':
       if (!state.plan) return state;
       return {
         ...state,
-        plan: applySync(addWorkout(state.plan, action.weekIndex, action.date, action.workoutType, action.range ?? defaultRange(action.workoutType, state.runner.experience, state.goal), state.goal), today, state.runner.watches),
+        plan: applySync(addWorkout(state.plan, action.weekIndex, action.date, action.workoutType, action.range ?? defaultRange(action.workoutType, { ...state.runner, weeklyKm: state.profile?.weeklyKmBaseline || state.runner.weeklyKm }, state.goal), state.goal, action.variant), today, state.runner.watches),
         quests: state.quests.map((q) => (q.id === 'plan' ? { ...q, progress: q.goal } : q)),
       };
     case 'resize':
@@ -286,8 +356,14 @@ function reducer(state: State, action: Action): State {
         plan: applySync(copyWeek(state.plan, action.from, action.to, state.goal), today, state.runner.watches),
         quests: state.quests.map((q) => (q.id === 'plan' ? { ...q, progress: q.goal } : q)),
       };
-    case 'setMode':
-      return { ...state, runner: { ...state.runner, mode: action.mode } };
+    case 'saveCustomWorkout':
+      return { ...state, customWorkouts: [...state.customWorkouts.filter((c) => c.id !== action.workout.id), action.workout] };
+    case 'removeCustomWorkout':
+      return { ...state, customWorkouts: state.customWorkouts.filter((c) => c.id !== action.id) };
+    case 'addPrDistance':
+      return state.prDistances.includes(action.km) ? state : { ...state, prDistances: [...state.prDistances, action.km].sort((x, y) => x - y) };
+    case 'removePrDistance':
+      return { ...state, prDistances: state.prDistances.filter((k) => k !== action.km) };
     case 'toggleWatch': {
       const has = state.runner.watches.includes(action.brand);
       const watches = has ? state.runner.watches.filter((b) => b !== action.brand) : [...state.runner.watches, action.brand];
@@ -320,6 +396,8 @@ interface Ctx {
   ready: boolean;
   /** Cloud save status, for a small indicator. */
   sync: SyncStatus;
+  /** Email of the signed-in account, or null when the data lives on this device only. */
+  account: string | null;
 }
 
 const StoreContext = createContext<Ctx | null>(null);
@@ -329,6 +407,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [sync, setSync] = useState<SyncStatus>('connecting');
   const [userId, setUserId] = useState<string | null>(null);
+  const [account, setAccount] = useState<string | null>(null);
+  const userIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    userIdRef.current = userId;
+  }, [userId]);
   /** Set when the state was just replaced by the cloud copy, so it isn't stamped as a local change. */
   const fromCloud = useRef(false);
   const first = useRef(true);
@@ -370,6 +453,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Accounts: on sign-in the account's saved data replaces this device's copy;
+  // on sign-out the device starts fresh. Converting an anonymous runner keeps the same user.
+  useEffect(() => {
+    if (!supabase) return;
+    accountEmail().then(setAccount).catch(() => {});
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const user = session?.user;
+      setAccount(user && !user.is_anonymous ? user.email ?? null : null);
+      if (event === 'SIGNED_IN' && user && !user.is_anonymous && user.id !== userIdRef.current) {
+        setTimeout(() => {
+          loadCloud<State>()
+            .then((cloud) => {
+              if (!cloud) return;
+              if (cloud.row && cloud.row.state.version === 1) {
+                fromCloud.current = true;
+                dispatch({ type: 'hydrate', state: cloud.row.state });
+              }
+              setUserId(cloud.userId);
+              setSync('saved');
+            })
+            .catch(() => setSync('error'));
+        }, 0);
+      }
+      if (event === 'SIGNED_OUT') {
+        setUserId(null);
+        dispatch({ type: 'reset' });
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
   // Save every change on the device right away.
   useEffect(() => {
     if (!ready) return;
@@ -400,7 +514,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, [state, userId]);
 
-  return <StoreContext.Provider value={{ state, dispatch, ready, sync }}>{children}</StoreContext.Provider>;
+  return <StoreContext.Provider value={{ state, dispatch, ready, sync, account }}>{children}</StoreContext.Provider>;
 }
 
 export function useStore() {
@@ -428,8 +542,11 @@ export function useDerived() {
     const protectors = streakInfo.protectorsLeft;
     // Absolute beginners don't build a plan until they unlock it: a weekly run count is enough.
     const canBuild = state.runner.mode !== 'beginner' || stage >= 1;
+    // Run sizes follow the recalibrated weekly distance once there's history.
+    const sizing = { ...state.runner, weeklyKm: state.profile?.weeklyKmBaseline || state.runner.weeklyKm };
     return {
       today,
+      sizing,
       canBuild,
       checkInput: { plan: plan!, goal: state.goal, runner: state.runner, runs: state.runs, stage, simple: !canBuild },
       results: [...streakInfo.results, ...results.filter((r) => addDays(r.week.startDate, 6) >= today)],

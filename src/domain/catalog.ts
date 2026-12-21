@@ -13,6 +13,10 @@ export interface WorkoutMeta {
   hard: boolean;
   /** Beginner path stage that unlocks it (0 = from the start). */
   unlockStage: number;
+  /** Only offered to absolute beginners (code G5). */
+  beginnerOnly?: boolean;
+  /** Optional extra: shown with a note on when it's worth it. */
+  optional?: string;
   purpose: string;
   why: string;
 }
@@ -20,9 +24,9 @@ export interface WorkoutMeta {
 export const CATALOG: Record<WorkoutType, WorkoutMeta> = {
   runwalk: {
     type: 'runwalk', label: 'Run / walk', short: 'Run/walk', color: '#22C55E', tint: '#E8FBEF', icon: 'walk',
-    baseXp: 10, hard: false, unlockStage: 0,
-    purpose: 'Build the habit. Walking breaks are part of the plan.',
-    why: 'Short running spells with walks let your legs adapt without getting sore.',
+    baseXp: 10, hard: false, unlockStage: 0, beginnerOnly: true,
+    purpose: 'For absolute beginners: the easy run, with walking breaks built in.',
+    why: 'Short running spells with walks let your legs adapt without getting sore. Once you can run 30 minutes non-stop, easy runs take over.',
   },
   easy: {
     type: 'easy', label: 'Easy run', short: 'Easy', color: '#22C55E', tint: '#E8FBEF', icon: 'leaf',
@@ -38,19 +42,21 @@ export const CATALOG: Record<WorkoutType, WorkoutMeta> = {
   },
   strides: {
     type: 'strides', label: 'Easy + strides', short: 'Strides', color: '#A855F7', tint: '#F5EDFF', icon: 'flash',
-    baseXp: 12, hard: false, unlockStage: 2,
+    baseXp: 12, hard: false, unlockStage: 4,
+    optional: 'Optional. Strides take some practice to do well: smooth and quick, never a sprint. Skip them if you are unsure.',
     purpose: 'Easy running with a few short, relaxed fast bursts.',
     why: 'Strides teach good form at speed without tiring you out.',
   },
   hills: {
     type: 'hills', label: 'Hill repeats', short: 'Hills', color: '#A855F7', tint: '#F5EDFF', icon: 'trending-up',
-    baseXp: 18, hard: true, unlockStage: 2,
+    baseXp: 18, hard: true, unlockStage: 4,
+    optional: 'Optional. Only worth it if you have a steady hill nearby. A flat fartlek gives most of the same benefit.',
     purpose: 'Strength in disguise. Short climbs, easy jog down.',
     why: 'Hills build leg strength and power with less pounding than flat speed work.',
   },
   tempo: {
     type: 'tempo', label: 'Tempo run', short: 'Tempo', color: '#F59E0B', tint: '#FFF6E5', icon: 'speedometer',
-    baseXp: 20, hard: true, unlockStage: 3,
+    baseXp: 20, hard: true, unlockStage: 2,
     purpose: 'Comfortably hard. You could speak a few words, not sentences.',
     why: 'Tempo running raises the pace you can hold for a long time.',
   },
@@ -62,7 +68,7 @@ export const CATALOG: Record<WorkoutType, WorkoutMeta> = {
   },
   intervals: {
     type: 'intervals', label: 'Intervals', short: 'Intervals', color: '#EF4444', tint: '#FEECEC', icon: 'repeat',
-    baseXp: 25, hard: true, unlockStage: 4,
+    baseXp: 25, hard: true, unlockStage: 3,
     purpose: 'Fast repeats with recoveries. Quality over quantity.',
     why: 'Intervals sharpen speed and running economy.',
   },
@@ -104,9 +110,9 @@ export const REST_COLOR = '#94A3B8';
 export const UNLOCK_PATH = [
   { stage: 0, title: 'Any run counts', icon: 'footsteps', level: 1, keptWeeks: 0, line: 'Run your weekly count, any days, any length.' },
   { stage: 1, title: 'Build your own week', icon: 'construct', level: 3, keptWeeks: 3, line: 'You have a habit. Time to plan your week.' },
-  { stage: 2, title: 'Strides & hills', icon: 'trending-up', level: 5, keptWeeks: 6, line: 'Your legs are ready for a little power.' },
-  { stage: 3, title: 'Tempo & threshold', icon: 'speedometer', level: 7, keptWeeks: 9, line: 'Your base is ready for faster running.' },
-  { stage: 4, title: 'Intervals & race pace', icon: 'repeat', level: 9, keptWeeks: 12, line: 'You have earned your top gear.' },
+  { stage: 2, title: 'Tempo runs', icon: 'speedometer', level: 5, keptWeeks: 6, line: 'Your base is ready for comfortably hard running.' },
+  { stage: 3, title: 'Threshold & intervals', icon: 'pulse', level: 7, keptWeeks: 9, line: 'Time for structured faster running.' },
+  { stage: 4, title: 'VO2max, race pace, strides & hills', icon: 'repeat', level: 9, keptWeeks: 12, line: 'You have earned your top gear.' },
   { stage: 5, title: 'Challenges (optional)', icon: 'trophy', level: 11, keptWeeks: 16, line: 'For when you want to step up your game.' },
 ];
 
@@ -189,29 +195,57 @@ export function buildSteps(type: WorkoutType, range: Range): WorkoutStep[] {
   }
 }
 
-export function rangeFor(type: WorkoutType, base: Range): Range {
+/** Sizes for a runner's week: easy and long runs as ranges to land in. */
+export interface RunSizes {
+  easy: Range;
+  long: Range;
+  weeklyKm: number;
+  /** The long run's share of the week the sizes aim for. */
+  longShare: number;
+}
+
+const half = (n: number) => Math.max(1, Math.round(n * 2) / 2);
+const band = (mid: number, lo: number, hi: number): Range => r(half(mid * lo), Math.max(half(mid * lo) + 1, half(mid * hi)), 'km');
+
+/**
+ * Easy and long run sizes from weekly distance and runs per week. The long
+ * run aims for about twice an easy run (Pfitzinger, Hudson), capped at about
+ * 35% of the week, or 40% when running 3 times a week or fewer (code D2).
+ */
+export function runSizes(weeklyKm: number, runsPerWeek: number): RunSizes {
+  const n = Math.min(7, Math.max(2, Math.round(runsPerWeek)));
+  const w = Math.max(6, weeklyKm);
+  const longShare = Math.min(2 / (n + 1), n <= 3 ? 0.4 : 0.35);
+  const long = w * longShare;
+  const easy = (w - long) / (n - 1);
+  return { easy: band(easy, 0.85, 1.15), long: band(long, 0.9, 1.15), weeklyKm: w, longShare };
+}
+
+/** A sensible starting size for each kind of run, before the runner adjusts it. */
+export function rangeFor(type: WorkoutType, sizes: RunSizes | Range): Range {
+  const s: RunSizes = 'easy' in sizes ? sizes : { easy: sizes, long: sizes.unit === 'km' ? band(sizes.max * 1.8, 0.9, 1.15) : r(sizes.max + 10, sizes.max + 20, 'min'), weeklyKm: 0, longShare: 0 };
+  const mid = (x: Range) => (x.min + x.max) / 2;
+  const km = s.easy.unit === 'km';
   switch (type) {
     case 'long':
     case 'longpace':
-      return base.unit === 'km'
-        ? r(Math.round(base.max * 1.3), Math.round(base.max * 1.6), 'km')
-        : r(Math.round((base.max * 1.1) / 5) * 5, Math.round((base.max * 1.3) / 5) * 5, 'min');
+      return s.long;
     case 'showup':
       return r(10, 10, 'min');
     case 'runwalk':
-      return r(25, 30, 'min');
+      return r(20, 30, 'min');
     case 'tempo':
     case 'threshold':
     case 'hills':
-      return base.unit === 'km' ? r(6, 8, 'km') : r(35, 45, 'min');
+      return km ? band(mid(s.easy) * 1.1, 0.9, 1.15) : r(35, 45, 'min');
     case 'racepace':
     case 'intervals':
     case 'vo2max':
-      return base.unit === 'km' ? r(8, 10, 'km') : r(40, 50, 'min');
+      return km ? band(mid(s.easy) * 1.2, 0.9, 1.15) : r(40, 50, 'min');
     case 'timetrial':
       return r(5, 5, 'km');
     default:
-      return base;
+      return s.easy;
   }
 }
 

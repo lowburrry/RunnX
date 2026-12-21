@@ -1,15 +1,16 @@
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { CATALOG } from '@/domain/catalog';
-import { DAY_LONG, addDays, mondayOf, weekday } from '@/domain/dates';
+import { DAY_SHORT, addDays, mondayOf } from '@/domain/dates';
 import { judgeChange, type Verdict } from '@/domain/guardrails';
 import { moveWorkout } from '@/domain/planEngine';
-import type { PlannedWorkout, WorkoutType } from '@/domain/types';
+import type { PlannedWorkout } from '@/domain/types';
 import { useDerived, useStore } from '@/state/store';
 
 import { Sheet } from './chrome';
-import { Icon, Txt, tap } from './kit';
-import { C, R, S } from './theme';
+import { Button, Icon, Txt, tap } from './kit';
+import { C, F, R, S } from './theme';
 
 export const VERDICT: Record<Verdict, { icon: string; color: string; bg: string }> = {
   good: { icon: 'checkmark-circle', color: C.success, bg: C.successTint },
@@ -19,52 +20,84 @@ export const VERDICT: Record<Verdict, { icon: string; color: string; bg: string 
 };
 export const VERDICT_RANK: Record<Verdict, number> = { good: 0, ok: 1, warn: 2, blocked: 3 };
 
-interface Option {
-  label: string;
-  verdict: Verdict;
-  reason: string;
-  date?: string;
-  swapTo?: WorkoutType;
-}
-
 /**
- * "Can't make Thursday's threshold run?" Each day is rated by running the
- * codebook on the week as it would be. A day that would break an absolute
- * code can't be picked; a guideline only warns.
+ * Move a run: tap another day this week and it moves. Days that would break
+ * an absolute code are locked and say why when tapped.
  */
 export function RescheduleSheet({ workout, onClose }: { workout: PlannedWorkout | null; onClose: () => void }) {
   const { state, dispatch } = useStore();
   const { today, checkInput } = useDerived();
+  const [note, setNote] = useState<string | null>(null);
   const plan = state.plan;
   if (!workout || !plan) return <Sheet visible={false} onClose={onClose}>{null}</Sheet>;
 
   const monday = mondayOf(workout.date);
-  const options: Option[] = [];
-  for (let d = 0; d < 7; d++) {
+  const days = DAY_SHORT.map((label, d) => {
     const date = addDays(monday, d);
-    if (date === workout.date || date < today) continue;
-    options.push({ label: DAY_LONG[d], date, ...judgeChange(checkInput, moveWorkout(plan, workout.id, date), workout.weekIndex) });
-  }
-  options.sort((a, b) => VERDICT_RANK[a.verdict] - VERDICT_RANK[b.verdict]);
-  if (CATALOG[workout.type].hard) options.push({ label: 'Swap it', swapTo: 'easy', verdict: 'ok', reason: 'for an easy run on the same day' });
-  if (workout.type !== 'showup') options.push({ label: 'Just show up', swapTo: 'showup', verdict: 'ok', reason: '10 easy minutes still count for your streak' });
+    const current = date === workout.date;
+    const past = date < today;
+    const judged = current || past ? null : judgeChange(checkInput, moveWorkout(plan, workout.id, date), workout.weekIndex);
+    return { label, date, current, past, verdict: judged?.verdict, reason: judged?.reason ?? '' };
+  });
 
-  const pick = (o: Option) => {
+  const close = () => { setNote(null); onClose(); };
+  const pick = (d: (typeof days)[number]) => {
+    if (d.current || d.past) return;
+    if (d.verdict === 'blocked') {
+      tap('error');
+      setNote(d.reason);
+      return;
+    }
     tap('success');
-    if (o.date) dispatch({ type: 'move', id: workout.id, date: o.date });
-    if (o.swapTo) dispatch({ type: 'swap', id: workout.id, to: o.swapTo });
-    onClose();
+    dispatch({ type: 'move', id: workout.id, date: d.date });
+    close();
   };
 
   return (
-    <Sheet visible onClose={onClose} title={`Can't make ${DAY_LONG[weekday(workout.date)]}'s ${CATALOG[workout.type].short.toLowerCase()} run?`}>
+    <Sheet visible onClose={close} title={`Move ${workout.title.toLowerCase()}`}>
       <Txt v="small" color={C.inkSoft} style={{ marginTop: -S.sm, marginBottom: S.lg }}>
-        Moving a run in advance never breaks your streak. Only silent skipping does.
+        Pick a new day. Moving a run ahead of time never breaks your streak.
       </Txt>
-      <View style={{ gap: S.sm }}>
-        {options.map((o, i) => (
-          <ChoiceRow key={i} label={o.label} reason={o.reason} verdict={o.verdict} icon={o.swapTo ? 'swap-horizontal' : undefined} onPress={() => pick(o)} />
-        ))}
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {days.map((d) => {
+          const blocked = d.verdict === 'blocked';
+          const off = d.past || d.current;
+          return (
+            <Pressable key={d.date} style={{ flex: 1 }} disabled={off} onPress={() => pick(d)}>
+              {({ pressed }) => (
+                <View
+                  style={{
+                    alignItems: 'center',
+                    paddingVertical: 10,
+                    borderRadius: R.md,
+                    borderWidth: 2,
+                    borderColor: d.current ? CATALOG[workout.type].color : pressed ? C.brand : C.line,
+                    backgroundColor: d.current ? CATALOG[workout.type].tint : blocked ? '#FFF8F8' : pressed ? C.brandTint : '#fff',
+                    opacity: d.past ? 0.35 : blocked ? 0.6 : 1,
+                    gap: 2,
+                  }}>
+                  <Txt v="tiny" color={C.muted}>{d.label}</Txt>
+                  <Txt v="h3" color={d.current ? CATALOG[workout.type].color : C.ink}>{Number(d.date.slice(8))}</Txt>
+                  <Icon name={d.current ? 'radio-button-on' : blocked ? 'lock-closed' : d.verdict === 'warn' ? 'information-circle' : 'ellipse-outline'} size={12} color={d.current ? CATALOG[workout.type].color : blocked ? C.danger : d.verdict === 'warn' ? C.warn : C.lineDark} />
+                </View>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+      {note && (
+        <View style={{ flexDirection: 'row', gap: S.sm, marginTop: S.md, backgroundColor: '#FEECEC', borderRadius: R.md, padding: S.md }}>
+          <Icon name="lock-closed" size={16} color={C.danger} />
+          <Txt v="small" color="#B91C1C" style={{ flex: 1, fontFamily: F.bold }}>{note}</Txt>
+        </View>
+      )}
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: S.lg, marginTop: S.md }}>
+        {CATALOG[workout.type].hard && (
+          <Button variant="ghost" title="Make it easy" icon="leaf" color={C.success} onPress={() => { dispatch({ type: 'swap', id: workout.id, to: 'easy' }); close(); }} />
+        )}
+        {workout.type !== 'showup' && (
+          <Button variant="ghost" title="Just show up" icon="walk" color="#14B8A6" onPress={() => { dispatch({ type: 'swap', id: workout.id, to: 'showup' }); close(); }} />
+        )}
       </View>
     </Sheet>
   );
@@ -72,7 +105,7 @@ export function RescheduleSheet({ workout, onClose }: { workout: PlannedWorkout 
 
 /**
  * One choice with its codebook verdict. A choice that breaks an absolute
- * code is shown, with the code and reason, but can't be picked.
+ * code is shown with the reason, but can't be picked.
  */
 export function ChoiceRow({ label, reason, verdict, icon, onPress, leading }: { label: string; reason: string; verdict: Verdict; icon?: string; onPress: () => void; leading?: React.ReactNode }) {
   const v = VERDICT[verdict];
@@ -85,10 +118,12 @@ export function ChoiceRow({ label, reason, verdict, icon, onPress, leading }: { 
             {leading ?? <Icon name={icon ?? v.icon} size={22} color={v.color} />}
             <View style={{ flex: 1 }}>
               <Txt v="h3" color={blocked ? C.muted : C.ink}>{label}</Txt>
-              <View style={{ flexDirection: 'row', gap: 4, alignItems: 'flex-start' }}>
-                {leading && <Icon name={v.icon} size={14} color={v.color} style={{ marginTop: 2 }} />}
-                <Txt v="small" color={blocked ? '#B91C1C' : verdict === 'warn' ? '#B45309' : C.inkSoft} style={{ flex: 1 }}>{reason}</Txt>
-              </View>
+              {!!reason && (
+                <View style={{ flexDirection: 'row', gap: 4, alignItems: 'flex-start' }}>
+                  {leading && verdict !== 'good' && <Icon name={v.icon} size={14} color={v.color} style={{ marginTop: 2 }} />}
+                  <Txt v="small" color={blocked ? '#B91C1C' : verdict === 'warn' ? '#B45309' : C.inkSoft} style={{ flex: 1 }}>{reason}</Txt>
+                </View>
+              )}
             </View>
             <Icon name={blocked ? 'lock-closed' : 'chevron-forward'} size={18} color={C.muted} />
           </View>

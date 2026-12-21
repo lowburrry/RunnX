@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useDerived } from '@/state/store';
@@ -59,7 +59,7 @@ export function Sheet({ visible, onClose, children, title }: { visible: boolean;
   const o = useSharedValue(0);
   useEffect(() => {
     if (visible) {
-      y.value = withSpring(0, { damping: 18, stiffness: 160 });
+      y.value = withTiming(0, { duration: 280, easing: Easing.out(Easing.cubic) });
       o.value = withTiming(1, { duration: 200 });
     } else {
       y.value = 600;

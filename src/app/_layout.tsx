@@ -31,6 +31,9 @@ function Root() {
       <Stack.Screen name="complete" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="catalog" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="principles" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="account" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="race-review/index" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="race-review/[id]" options={{ animation: 'slide_from_right' }} />
     </Stack>
   );
 }

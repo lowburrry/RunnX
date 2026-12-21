@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CATALOG, formatRange } from '@/domain/catalog';
 import { DAY_LONG, prettyDate, weekday } from '@/domain/dates';
 import type { WorkoutStep } from '@/domain/types';
+import { variantById } from '@/domain/workoutLibrary';
 import { useDerived, useStore } from '@/state/store';
 import { CloseButton } from '@/ui/chrome';
 import { WorkoutChart } from '@/ui/graphics';
@@ -40,6 +41,7 @@ export default function WorkoutDetail() {
     );
   }
   const m = CATALOG[w.type];
+  const variant = w.variantId ? variantById(w.variantId) : undefined;
   const run = state.runs.find((r) => r.id === w.finishedRunId);
   const upcoming = !run && w.date >= d.today;
   const watch = state.runner.watches.includes('apple');
@@ -108,6 +110,16 @@ export default function WorkoutDetail() {
               </View>
             </Card>
           </Rise>
+
+          {variant && (
+            <Rise delay={170}>
+              <Card style={{ marginTop: S.md, gap: 4 }}>
+                <Txt v="label" color={C.muted}>How to run it</Txt>
+                <Txt v="small" color={C.ink}>{variant.howTo}</Txt>
+                <Txt v="tiny" color={C.muted} style={{ marginTop: 4 }}>{variant.why} Source: {variant.source}.</Txt>
+              </Card>
+            </Rise>
+          )}
 
           <SectionTitle>Steps</SectionTitle>
           <View style={{ gap: S.sm }}>

@@ -7,16 +7,17 @@ import { Pressable, Switch, View } from 'react-native';
 import { DAY_SHORT } from '@/domain/dates';
 import { SYNC_WINDOW_DAYS, WATCHES } from '@/domain/syncEngine';
 import type { RunnerMode } from '@/domain/types';
+import { supabase } from '@/lib/supabase';
 import type { SyncStatus } from '@/state/cloud';
 import { useStore } from '@/state/store';
 import { Screen, StatusBar } from '@/ui/chrome';
-import { Button, Card, Icon, OptionCard, Pill, SectionTitle, Txt, tap } from '@/ui/kit';
+import { Button, Card, Icon, Pill, SectionTitle, Txt, tap } from '@/ui/kit';
 import { C, S } from '@/ui/theme';
 
 const MODES: { id: RunnerMode; title: string; sub: string; icon: string; color: string }[] = [
-  { id: 'beginner', title: 'Beginner', sub: 'RunnX plans, workouts unlock as you level up', icon: 'footsteps', color: C.success },
-  { id: 'improver', title: 'Improver', sub: 'A ready-made plan you can rearrange', icon: 'walk', color: '#3B82F6' },
-  { id: 'self-planner', title: 'Self-planner', sub: 'Full calendar, phases and catalog', icon: 'rocket', color: C.xp },
+  { id: 'beginner', title: 'Beginner', sub: 'A weekly run count, run/walk welcome. New kinds of runs unlock as you level up.', icon: 'footsteps', color: C.success },
+  { id: 'improver', title: 'Improver', sub: 'You build your weeks with RunnX checking them. Harder sessions unlock step by step.', icon: 'walk', color: '#3B82F6' },
+  { id: 'self-planner', title: 'Self-planner', sub: 'Everything unlocked: full blocks, phases and the whole catalog.', icon: 'rocket', color: C.xp },
 ];
 
 const SYNC_TEXT: Record<SyncStatus, string> = {
@@ -45,9 +46,10 @@ function Row({ icon, title, sub, right, onPress }: { icon: string; title: string
 }
 
 export default function Profile() {
-  const { state, dispatch, sync } = useStore();
+  const { state, dispatch, sync, account } = useStore();
   const r = state.runner;
   const g = state.goal;
+  const mode = MODES.find((m) => m.id === r.mode) ?? MODES[1];
 
   return (
     <Screen>
@@ -60,12 +62,23 @@ export default function Profile() {
         <Pill text={MODES.find((m) => m.id === r.mode)!.title} color={MODES.find((m) => m.id === r.mode)!.color} tint={C.line} />
       </View>
 
-      <SectionTitle>How much control</SectionTitle>
-      <View style={{ gap: S.sm }}>
-        {MODES.map((m) => (
-          <OptionCard key={m.id} selected={r.mode === m.id} onPress={() => dispatch({ type: 'setMode', mode: m.id })} title={m.title} subtitle={m.sub} icon={m.icon} color={m.color} compact />
-        ))}
-      </View>
+      <SectionTitle>Your level</SectionTitle>
+      <Card style={{ gap: S.sm }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+          <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: mode.color, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={mode.icon} size={22} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Txt v="h3">{mode.title}</Txt>
+            <Txt v="small" color={C.inkSoft}>{mode.sub}</Txt>
+          </View>
+        </View>
+        {r.levelReason && <Txt v="small" color={C.inkSoft}>{r.levelReason}</Txt>}
+        <View style={{ flexDirection: 'row', gap: S.sm, backgroundColor: C.bg, borderRadius: 12, padding: S.md }}>
+          <Icon name="lock-closed" size={16} color={C.muted} />
+          <Txt v="tiny" color={C.muted} style={{ flex: 1 }}>Set from your answers when you joined, so RunnX coaches you the right way. It isn’t a setting: RunnX recalibrates your distances and paces from the runs you log.</Txt>
+        </View>
+      </Card>
 
       <SectionTitle>Goal</SectionTitle>
       <Card>
@@ -103,6 +116,7 @@ export default function Profile() {
 
       <SectionTitle>Your data</SectionTitle>
       <Card>
+        {supabase && <Row icon="person-circle" title={account ? 'Signed in' : 'Create an account'} sub={account ?? 'Sign in so your runs and plan stay safe on any device'} right={<Icon name="chevron-forward" size={18} color={C.muted} />} onPress={() => router.push('/account')} />}
         <Row icon="cloud-done" title="Cloud backup" sub={SYNC_TEXT[sync]} right={<Pill text={sync === 'saved' ? 'On' : sync === 'error' ? 'Offline' : sync === 'off' ? 'Off' : '…'} color={sync === 'error' ? C.danger : sync === 'saved' ? C.success : C.muted} tint={C.bg} />} />
       </Card>
 

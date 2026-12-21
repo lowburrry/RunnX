@@ -2,17 +2,19 @@
  * Progress: streak and protectors, level and XP, the beginner unlock path,
  * planned versus actual, and personal bests.
  */
-import { useEffect } from 'react';
-import { View } from 'react-native';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
+import { abilityTrend } from '@/domain/abilityEngine';
 import { UNLOCK_PATH } from '@/domain/catalog';
 import { MAX_PROTECTORS, PROTECTOR_EVERY, streakMultiplier } from '@/domain/habitEngine';
 import type { WeekStatus } from '@/domain/types';
 import { useDerived, useStore } from '@/state/store';
 import { Screen, StatusBar } from '@/ui/chrome';
 import { Flame, Ring, Shield, Stat } from '@/ui/graphics';
-import { Card, Icon, Pill, ProgressBar, Rise, SectionTitle, Txt } from '@/ui/kit';
+import { Button, Card, Icon, Pill, ProgressBar, Rise, SectionTitle, Txt, tap } from '@/ui/kit';
 import { C, F, R, S, shade } from '@/ui/theme';
 
 const STATUS_STYLE: Record<WeekStatus, { bg: string; icon?: string; fg: string }> = {
@@ -32,7 +34,6 @@ export default function Progress() {
   const toNextProtector = PROTECTOR_EVERY - (d.keptTotal % PROTECTOR_EVERY);
   const past = d.results.filter((r) => r.status !== 'upcoming');
   const longest = state.runs.reduce((m, r) => Math.max(m, r.distanceKm), 0);
-  const fastest = state.runs.filter((r) => r.distanceKm >= 1).reduce((m, r) => Math.min(m, r.avgPaceSecPerKm), Infinity);
 
   return (
     <Screen>
@@ -90,6 +91,8 @@ export default function Progress() {
         </View>
       </Card>
 
+      <Ability />
+
       <SectionTitle right={<Pill icon="trending-up" text={`×${mult.toFixed(1)} streak bonus`} color={C.xp} tint={C.xpTint} />}>Level</SectionTitle>
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.lg }}>
         <Ring size={110} stroke={12} value={lvl.into / lvl.span} color={C.xp} track={C.xpTint}>
@@ -146,10 +149,122 @@ export default function Progress() {
       <SectionTitle>Personal bests</SectionTitle>
       <Card style={{ flexDirection: 'row' }}>
         <Stat value={`${longest || '–'}`} label="LONGEST KM" color="#3B82F6" />
-        <Stat value={Number.isFinite(fastest) ? `${Math.floor(fastest / 60)}:${String(fastest % 60).padStart(2, '0')}` : '–'} label="BEST PACE /KM" color={C.success} />
         <Stat value={`${state.runs.length}`} label="RUNS" color={C.flame} />
       </Card>
+      <PersonalBests />
+
+      <SectionTitle>Race reviews</SectionTitle>
+      <Card color={C.night} border={C.nightSoft} onPress={() => router.push('/race-review')} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+        <Icon name="document-text" size={30} color={C.flame} />
+        <View style={{ flex: 1 }}>
+          <Txt v="h3" color="#fff">Write up your race</Txt>
+          <Txt v="small" color="#C9C7E6">Goals, splits and the story, with your whole training block attached. Ready to share.</Txt>
+        </View>
+        <Icon name="chevron-forward" size={20} color="#A5A3C8" />
+      </Card>
     </Screen>
+  );
+}
+
+const clock = (sec: number) => {
+  const s = Math.round(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+};
+const pace = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+
+/** How your running ability has changed, recalibrated from every run. */
+function Ability() {
+  const { state } = useStore();
+  const p = state.profile;
+  if (!p) return null;
+  const t = abilityTrend(p);
+  const hist = p.history.slice(-12);
+  const maxCtl = Math.max(1, ...hist.map((h) => h.ctl));
+  return (
+    <>
+      <SectionTitle>Your running ability</SectionTitle>
+      <Card style={{ gap: S.md }}>
+        <Txt v="h3">{t.headline}</Txt>
+        <View style={{ flexDirection: 'row' }}>
+          <Stat value={t.predicted5kSec ? clock(t.predicted5kSec) : '–'} label="5K NOW" color={C.flame} />
+          <Stat value={t.predicted10kSec ? clock(t.predicted10kSec) : '–'} label="10K NOW" color="#3B82F6" />
+          <Stat value={`${Math.round(p.weeklyKmBaseline)}`} label="KM / WEEK" color={C.success} />
+        </View>
+        <View>
+          <Txt v="tiny" color={C.muted} style={{ marginBottom: 6 }}>FITNESS, WEEK BY WEEK</Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 64 }}>
+            {hist.map((h, i) => (
+              <View key={h.date + i} style={{ flex: 1, height: Math.max(4, (h.ctl / maxCtl) * 64), borderRadius: 4, backgroundColor: i === hist.length - 1 ? C.xp : C.xp + '55' }} />
+            ))}
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {t.vdotChange !== null && <Pill icon={t.vdotChange >= 0 ? 'trending-up' : 'trending-down'} text={`Fitness score ${t.vdotChange >= 0 ? '+' : ''}${t.vdotChange}`} color={C.xp} tint={C.xpTint} />}
+          {t.fitnessChangePct !== null && <Pill text={`Training load ${t.fitnessChangePct >= 0 ? '+' : ''}${t.fitnessChangePct}%`} color={C.success} tint={C.successTint} />}
+          <Pill icon="leaf" text={`Easy pace ${pace(p.easyPaceSecPerKm.min)}–${pace(p.easyPaceSecPerKm.max)} /km`} color={C.successDark} tint={C.successTint} />
+          {p.cadenceAvg && <Pill icon="footsteps" text={`${p.cadenceAvg} steps/min`} color={C.inkSoft} tint={C.line} />}
+        </View>
+        <Txt v="tiny" color={C.muted}>
+          RunnX learns from your heart rate, pace, cadence and effort ratings, and adjusts your run sizes and paces as you improve. It moves up slowly and eases off quickly after a break. Confidence: {p.vdotConfidence}.
+        </Txt>
+      </Card>
+    </>
+  );
+}
+
+const STANDARD_PRS = [
+  { km: 1.609, label: 'Mile' },
+  { km: 5, label: '5K' },
+  { km: 10, label: '10K' },
+  { km: 21.0975, label: 'Half' },
+  { km: 42.195, label: 'Marathon' },
+];
+
+/** Best time for each distance: runs within a few percent of it, scaled to the exact distance. */
+function PersonalBests() {
+  const { state, dispatch } = useStore();
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState('');
+  const best = (km: number) => {
+    const fits = state.runs.filter((r) => r.distanceKm >= km * 0.99 && r.distanceKm <= km * 1.08 && r.durationMin > 0);
+    if (!fits.length) return null;
+    return Math.min(...fits.map((r) => r.durationMin * 60 * (km / r.distanceKm)));
+  };
+  const rows = [...STANDARD_PRS, ...state.prDistances.map((km) => ({ km, label: `${km} km`, custom: true }))];
+  const add = () => {
+    const km = Math.round(parseFloat(text.replace(',', '.')) * 100) / 100;
+    if (km > 0 && km <= 200) dispatch({ type: 'addPrDistance', km });
+    setText('');
+    setAdding(false);
+  };
+  return (
+    <Card style={{ marginTop: S.sm, paddingVertical: S.sm }}>
+      {rows.map((row, i) => {
+        const t = best(row.km);
+        return (
+          <View key={row.label} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+            <Txt v="h3" style={{ flex: 1, fontSize: 16 }}>{row.label}</Txt>
+            <Txt v="h3" color={t ? C.ink : C.muted}>{t ? clock(t) : 'No time yet'}</Txt>
+            {'custom' in row && (
+              <Pressable hitSlop={8} style={{ marginLeft: S.md }} onPress={() => { tap(); dispatch({ type: 'removePrDistance', km: row.km }); }}>
+                <Icon name="close-circle" size={18} color={C.lineDark} />
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+      {adding ? (
+        <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', paddingVertical: S.sm }}>
+          <TextInput autoFocus value={text} onChangeText={setText} onSubmitEditing={add} keyboardType="decimal-pad" placeholder="Distance in km" placeholderTextColor={C.muted} style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: C.ink, borderWidth: 2, borderColor: C.line, borderRadius: R.md, padding: S.sm }} />
+          <Button title="Add" size="md" color={C.success} onPress={add} />
+        </View>
+      ) : (
+        <Button title="Track another distance" icon="add" variant="ghost" color={C.xp} onPress={() => setAdding(true)} />
+      )}
+    </Card>
   );
 }
 
