@@ -7,6 +7,7 @@ import { Pressable, Switch, View } from 'react-native';
 import { DAY_SHORT } from '@/domain/dates';
 import { SYNC_WINDOW_DAYS, WATCHES } from '@/domain/syncEngine';
 import type { RunnerMode } from '@/domain/types';
+import type { SyncStatus } from '@/state/cloud';
 import { useStore } from '@/state/store';
 import { Screen, StatusBar } from '@/ui/chrome';
 import { Button, Card, Icon, OptionCard, Pill, SectionTitle, Txt, tap } from '@/ui/kit';
@@ -17,6 +18,14 @@ const MODES: { id: RunnerMode; title: string; sub: string; icon: string; color: 
   { id: 'improver', title: 'Improver', sub: 'A ready-made plan you can rearrange', icon: 'walk', color: '#3B82F6' },
   { id: 'self-planner', title: 'Self-planner', sub: 'Full calendar, phases and catalog', icon: 'rocket', color: C.xp },
 ];
+
+const SYNC_TEXT: Record<SyncStatus, string> = {
+  off: 'Saved on this device only',
+  connecting: 'Connecting…',
+  saving: 'Saving…',
+  saved: 'Your runs and plan are backed up',
+  error: "Couldn't reach the cloud. Saved on this device for now",
+};
 
 function Row({ icon, title, sub, right, onPress }: { icon: string; title: string; sub?: string; right?: React.ReactNode; onPress?: () => void }) {
   return (
@@ -36,7 +45,7 @@ function Row({ icon, title, sub, right, onPress }: { icon: string; title: string
 }
 
 export default function Profile() {
-  const { state, dispatch } = useStore();
+  const { state, dispatch, sync } = useStore();
   const r = state.runner;
   const g = state.goal;
 
@@ -90,6 +99,11 @@ export default function Profile() {
         <Row icon="notifications" title="Run-day reminders" sub="One nudge on run days, never on rest days" right={<Switch value={r.reminders} onValueChange={(on) => dispatch({ type: 'setReminders', on })} trackColor={{ true: C.success, false: C.line }} thumbColor="#fff" />} />
         <Row icon="bandage" title="Injury pause" sub="Freezes your streak without using protectors" right={<Switch value={r.injuryPaused} onValueChange={() => dispatch({ type: 'toggleInjuryPause' })} trackColor={{ true: C.shield, false: C.line }} thumbColor="#fff" />} />
         <Row icon="phone-portrait" title="Home-screen widget" sub="Offered after your first run" right={<Pill text="Soon" color={C.muted} tint={C.bg} />} />
+      </Card>
+
+      <SectionTitle>Your data</SectionTitle>
+      <Card>
+        <Row icon="cloud-done" title="Cloud backup" sub={SYNC_TEXT[sync]} right={<Pill text={sync === 'saved' ? 'On' : sync === 'error' ? 'Offline' : sync === 'off' ? 'Off' : '…'} color={sync === 'error' ? C.danger : sync === 'saved' ? C.success : C.muted} tint={C.bg} />} />
       </Card>
 
       <View style={{ marginTop: S.xl }}>

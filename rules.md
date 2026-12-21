@@ -49,6 +49,12 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 2. Supported watches: Garmin, Apple Watch, COROS and Suunto.
 3. Logging a run straight from the app (GPS recording, guided step by step) is always available as an alternative.
 
+## Data and accounts
+
+1. Runner data is stored in Supabase (project `runnx`, Singapore region). The device keeps a local copy so the app works offline; the cloud copy is the backup and wins on a new install or when it is newer.
+2. Every device signs in anonymously on first launch, so data is saved without an account screen. A real sign-in can be linked to the same runner later.
+3. Each runner can only read and write their own data (row-level security).
+
 ## The codebook
 
 40 rules in seven areas (A to G), stored as data in `src/domain/guardrails.ts`.
@@ -104,3 +110,4 @@ Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large stu
 | 2026-12-21 | The codebook is wired into the app as data. |
 | 2026-12-21 | Code goes to GitHub under Low's account. |
 | 2026-12-21 | Keep this rules.md updated with standing instructions and decisions as we go. |
+| 2026-12-21 | Store runner data on Supabase, with anonymous sign-in and a local offline copy. |

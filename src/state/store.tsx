@@ -1,14 +1,15 @@
 /**
- * App state: one reducer over the core building blocks, persisted locally.
- * A backend replaces the persistence layer later; screens only use the hooks.
+ * App state: one reducer over the core building blocks, saved on the device
+ * and synced to Supabase (see ./cloud.ts). Screens only use the hooks.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 
 import { addDays, mondayOf, todayISO } from '@/domain/dates';
 import { computeStreak, levelFor, matchRun, weekCap, protectorsEarned, unlockedStage, weekResults, xpForRun, type XpBreakdown } from '@/domain/habitEngine';
 import { addWorkout, copyWeek, createBlock, defaultRange, moveWorkout, removeWorkout, resizeWorkout, swapWorkout } from '@/domain/planEngine';
 import { applySync } from '@/domain/syncEngine';
+import { loadCloud, saveCloud, type SyncStatus } from '@/state/cloud';
 import type { FinishedRun, Friend, Goal, LeagueMember, Plan, Quest, Range, Runner, RunnerMode, RunSource, WatchBrand, WorkoutType } from '@/domain/types';
 
 export interface OnboardingAnswers {
@@ -72,6 +73,9 @@ type Action =
   | { type: 'reset' };
 
 const STORAGE_KEY = 'runnx/state/v1';
+/** When the local copy last changed (device clock), to decide which copy is newer. */
+const CHANGED_KEY = 'runnx/state/v1/changedAt';
+const CLOUD_SAVE_DELAY_MS = 1500;
 
 const initialState: State = {
   version: 1,
@@ -314,6 +318,8 @@ interface Ctx {
   state: State;
   dispatch: (a: Action) => void;
   ready: boolean;
+  /** Cloud save status, for a small indicator. */
+  sync: SyncStatus;
 }
 
 const StoreContext = createContext<Ctx | null>(null);
@@ -321,25 +327,80 @@ const StoreContext = createContext<Ctx | null>(null);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [ready, setReady] = useState(false);
+  const [sync, setSync] = useState<SyncStatus>('connecting');
+  const [userId, setUserId] = useState<string | null>(null);
+  /** Set when the state was just replaced by the cloud copy, so it isn't stamped as a local change. */
+  const fromCloud = useRef(false);
+  const first = useRef(true);
 
+  // 1. Local copy first, so the app opens instantly and works offline.
+  // 2. Then the cloud copy: it wins on a fresh install or when it is newer.
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((raw) => {
+    let cancelled = false;
+    (async () => {
+      let localChangedAt: string | null = null;
+      try {
+        const [raw, changedAt] = await Promise.all([AsyncStorage.getItem(STORAGE_KEY), AsyncStorage.getItem(CHANGED_KEY)]);
+        localChangedAt = changedAt;
         if (raw) {
           const parsed = JSON.parse(raw) as State;
           if (parsed.version === 1) dispatch({ type: 'hydrate', state: parsed });
         }
-      })
-      .catch(() => {})
-      .finally(() => setReady(true));
+      } catch {}
+      if (cancelled) return;
+      setReady(true);
+      try {
+        const cloud = await loadCloud<State>();
+        if (cancelled) return;
+        if (!cloud) return setSync('off');
+        const row = cloud.row;
+        if (row && row.state.version === 1 && (!localChangedAt || Date.parse(row.updatedAt) > Date.parse(localChangedAt))) {
+          fromCloud.current = true;
+          dispatch({ type: 'hydrate', state: row.state });
+        }
+        setUserId(cloud.userId);
+        setSync('saved');
+      } catch (e) {
+        console.warn('[cloud] load failed', e);
+        if (!cancelled) setSync('error');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
+  // Save every change on the device right away.
   useEffect(() => {
     if (!ready) return;
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (fromCloud.current) {
+      fromCloud.current = false;
+      return;
+    }
+    AsyncStorage.setItem(CHANGED_KEY, new Date().toISOString()).catch(() => {});
   }, [state, ready]);
 
-  return <StoreContext.Provider value={{ state, dispatch, ready }}>{children}</StoreContext.Provider>;
+  // Save to the cloud shortly after changes settle.
+  useEffect(() => {
+    if (!userId) return;
+    const t = setTimeout(() => {
+      setSync('saving');
+      saveCloud(userId, state, state.version)
+        .then(() => setSync('saved'))
+        .catch((e) => {
+          console.warn('[cloud] save failed', e);
+          setSync('error');
+        });
+    }, CLOUD_SAVE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [state, userId]);
+
+  return <StoreContext.Provider value={{ state, dispatch, ready, sync }}>{children}</StoreContext.Provider>;
 }
 
 export function useStore() {
