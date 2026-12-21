@@ -121,18 +121,21 @@ export function WorkoutChart({ workout, height = 54, activeIndex, dark }: { work
 
 const CONFETTI_COLORS = ['#FF6B2C', '#FFC800', '#22C55E', '#1CB0F6', '#6C5CE7', '#FF4B91'];
 
+/** A stable pseudo-random number in [0, 1) for confetti piece i. */
+function seedOf(i: number, n: number) {
+  const x = Math.sin(i * 999 + n * 77) * 10000;
+  return x - Math.floor(x);
+}
+
 function Piece({ i, width, height }: { i: number; width: number; height: number }) {
-  const seed = (n: number) => {
-    const x = Math.sin(i * 999 + n * 77) * 10000;
-    return x - Math.floor(x);
-  };
+  const seed = (n: number) => seedOf(i, n);
   const y = useSharedValue(-40);
   const rot = useSharedValue(0);
   useEffect(() => {
-    const delay = seed(1) * 400;
-    y.value = withDelay(delay, withTiming(height + 40, { duration: 1600 + seed(2) * 1200, easing: Easing.in(Easing.quad) }));
-    rot.value = withDelay(delay, withTiming(360 * (seed(3) > 0.5 ? 2 : -2), { duration: 2400 }));
-  }, [height, rot, y]);
+    const delay = seedOf(i, 1) * 400;
+    y.set(withDelay(delay, withTiming(height + 40, { duration: 1600 + seedOf(i, 2) * 1200, easing: Easing.in(Easing.quad) })));
+    rot.set(withDelay(delay, withTiming(360 * (seedOf(i, 3) > 0.5 ? 2 : -2), { duration: 2400 })));
+  }, [height, i, rot, y]);
   const x0 = seed(4) * width;
   const drift = (seed(5) - 0.5) * 120;
   const anim = useAnimatedStyle(() => ({

@@ -209,7 +209,7 @@ export function Guardrails({ findings, empty, onFix }: { findings: Finding[]; em
           </Pressable>
         );
       })}
-      <Txt v="tiny" color={C.muted} center>Absolute codes can't be broken. Guidelines can be overridden. Tap any to see why.</Txt>
+      <Txt v="tiny" color={C.muted} center>Absolute codes can’t be broken. Guidelines can be overridden. Tap any to see why.</Txt>
     </View>
   );
 }

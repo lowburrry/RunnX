@@ -212,7 +212,7 @@ function TodayRun({ workout, watchName, onMove }: { workout: PlannedWorkout; wat
     <View style={{ borderRadius: R.xl, backgroundColor: shade(m.color, 0.22), paddingBottom: 6 }}>
       <LinearGradient colors={[m.color, shade(m.color, 0.1)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: R.xl, padding: S.xl }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Txt v="label" color="rgba(255,255,255,0.85)">Today's run</Txt>
+          <Txt v="label" color="rgba(255,255,255,0.85)">Today’s run</Txt>
           <Pill
             icon={watchName ? 'watch' : 'phone-portrait'}
             text={workout.syncStatus === 'sent' ? `Sent to your ${watchName}` : workout.syncStatus === 'queued' ? 'Updating your watch…' : 'Record in the app'}

@@ -288,11 +288,11 @@ export default function Onboarding() {
                       ))}
                     </View>
                     <Txt v="tiny" color={C.muted}>
-                      Code C2: a {DISTANCES.find((d) => d.id === distance)?.label} block needs at least {MIN_BLOCK_WEEKS[distance]} weeks, so there's time to build and taper safely.
+                      Code C2: a {DISTANCES.find((d) => d.id === distance)?.label} block needs at least {MIN_BLOCK_WEEKS[distance]} weeks, so there’s time to build and taper safely.
                     </Txt>
                     {tooBig && (
                       <Card color={C.warnTint} border="#FCD9A0">
-                        <Txt v="h3" color="#92400E">Let's be honest with each other</Txt>
+                        <Txt v="h3" color="#92400E">Let’s be honest with each other</Txt>
                         <Txt v="small" color="#92400E" style={{ marginVertical: 6 }}>
                           Going from not running to a {distance === 'half' ? 'half marathon' : 'marathon'} in {weeksOut} weeks is a big jump, and a common way to get hurt. A 5K first is a great Challenge.
                         </Txt>
@@ -404,7 +404,7 @@ function GoalReveal({ runs }: { runs: number }) {
       <Rise delay={300 + runs * 120} style={{ marginTop: S.xl, width: '100%' }}>
         <Card color={C.xpTint} border="#D6D0FF">
           <Txt v="h3" color={C.xp}>As you level up</Txt>
-          <Txt v="small" color={C.inkSoft}>You'll learn to build your own weeks, then unlock new kinds of runs. Challenges are there whenever you want to step up.</Txt>
+          <Txt v="small" color={C.inkSoft}>You’ll learn to build your own weeks, then unlock new kinds of runs. Challenges are there whenever you want to step up.</Txt>
         </Card>
       </Rise>
     </View>
@@ -426,7 +426,7 @@ function FirstWeek({ experience, goal, days, firstWeek, onChange }: { experience
         <Txt v="label" color={C.brand}>Build your first week</Txt>
         <Txt v="h1" style={{ marginTop: 4 }}>You plan it. RunnX checks it.</Txt>
         <Txt v="body" color={C.inkSoft} style={{ marginTop: 6, marginBottom: S.lg }}>
-          Tap your run days to add runs. Each choice is checked against RunnX's running codes, with the reason.
+          Tap your run days to add runs. Each choice is checked against RunnX’s running codes, with the reason.
         </Txt>
       </Rise>
       <WeekBuilder

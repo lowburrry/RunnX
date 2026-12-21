@@ -52,9 +52,12 @@ export default function Record() {
   const [speed, setSpeed] = useState(1);
   const [elapsed, setElapsed] = useState(0);
   const [dist, setDist] = useState(0);
-  const [stepIdx, setStepIdx] = useState(0);
-  const [stepElapsed, setStepElapsed] = useState(0);
-  const last = useRef(Date.now());
+  const lens = useMemo(() => steps.map((s) => stepSeconds(s, PACE_BY_INTENSITY[s.intensity])), [steps]);
+  // Where we are: the step and the seconds into it. Advanced by the GPS tick.
+  const [pos, setPos] = useState({ idx: 0, el: 0 });
+  const stepIdx = pos.idx;
+  const stepElapsed = pos.el;
+  const last = useRef(0);
 
   const step = steps[Math.min(stepIdx, steps.length - 1)];
   const stepLen = step ? stepSeconds(step, PACE_BY_INTENSITY[step.intensity]) : 1;
@@ -70,19 +73,18 @@ export default function Record() {
       last.current = now;
       setElapsed((e) => e + dt);
       setDist((x) => x + dt / pace);
-      setStepElapsed((se) => se + dt);
+      setPos((p) => {
+        const el = p.el + dt;
+        return el >= lens[p.idx] && p.idx < lens.length - 1 ? { idx: p.idx + 1, el: 0 } : { idx: p.idx, el };
+      });
     }, 250);
     return () => clearInterval(t);
-  }, [running, speed, pace]);
+  }, [running, speed, pace, lens]);
 
   // Advance through steps.
   useEffect(() => {
-    if (stepElapsed >= stepLen && stepIdx < steps.length - 1) {
-      tap('success');
-      setStepIdx((i) => i + 1);
-      setStepElapsed(0);
-    }
-  }, [stepElapsed, stepLen, stepIdx, steps.length]);
+    if (stepIdx > 0) tap('success');
+  }, [stepIdx]);
 
   const allDone = stepIdx >= steps.length - 1 && stepElapsed >= stepLen;
 
@@ -161,7 +163,7 @@ export default function Record() {
         <View style={{ flex: 1 }} />
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' }}>
-          <RoundButton icon="play-skip-forward" label="Skip step" onPress={() => { setStepIdx((i) => Math.min(steps.length - 1, i + 1)); setStepElapsed(0); }} />
+          <RoundButton icon="play-skip-forward" label="Skip step" onPress={() => setPos((p) => ({ idx: Math.min(steps.length - 1, p.idx + 1), el: 0 }))} />
           <Pressable
             onPress={() => { tap('medium'); setRunning((r) => !r); }}
             style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: shade(running ? C.brand : C.success, 0.2), paddingBottom: 6 }}>

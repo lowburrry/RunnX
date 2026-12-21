@@ -55,7 +55,7 @@ export default function Complete() {
               <PopBadge icon="checkmark" color={C.success} size={120} />
               <Rise delay={250}>
                 <Txt v="display" center style={{ marginTop: S.xl }} color={C.successDark}>Run complete!</Txt>
-                <Txt v="body" center color={C.inkSoft} style={{ marginTop: 4 }}>You showed up. That's the whole game.</Txt>
+                <Txt v="body" center color={C.inkSoft} style={{ marginTop: 4 }}>You showed up. That’s the whole game.</Txt>
               </Rise>
               <View style={{ flexDirection: 'row', gap: S.md, marginTop: S.xxl }}>
                 <Tile delay={450} color={C.xp} label="TOTAL XP">
@@ -72,7 +72,7 @@ export default function Complete() {
                 <Rise delay={900} style={{ marginTop: S.lg }}>
                   <Card color={C.shieldTint} border="#B8E6FC" style={{ flexDirection: 'row', gap: S.sm }}>
                     <Icon name="information-circle" size={20} color={C.shield} />
-                    <Txt v="small" color="#0369A1" style={{ flex: 1, fontFamily: F.bold }}>You're above your plan this week, so recovery counts too. Extra running doesn't earn more XP.</Txt>
+                    <Txt v="small" color="#0369A1" style={{ flex: 1, fontFamily: F.bold }}>You’re above your plan this week, so recovery counts too. Extra running doesn’t earn more XP.</Txt>
                   </Card>
                 </Rise>
               )}
@@ -167,7 +167,7 @@ function EffortFace({ icon, label, color, selected, onPress }: { icon: string; l
     <Pressable
       onPress={() => {
         tap();
-        s.value = withSequence(withTiming(0.85, { duration: 80 }), withSpring(1.1, { damping: 6 }));
+        s.set(withSequence(withTiming(0.85, { duration: 80 }), withSpring(1.1, { damping: 6 })));
         onPress();
       }}
       style={{ alignItems: 'center', gap: 6 }}>

@@ -168,8 +168,8 @@ export function OptionCard({ selected, onPress, title, subtitle, icon, color = C
     <Pressable
       onPress={() => {
         tap();
-        s.value = 0.94;
-        s.value = withSpring(1, { damping: 8, stiffness: 260 });
+        s.set(0.94);
+        s.set(withSpring(1, { damping: 8, stiffness: 260 }));
         onPress();
       }}>
       <Animated.View
@@ -200,8 +200,8 @@ export function Chip({ label, selected, onPress, color = C.brand }: { label: str
     <Pressable
       onPress={() => {
         tap();
-        s.value = 0.88;
-        s.value = withSpring(1, { damping: 7, stiffness: 280 });
+        s.set(0.88);
+        s.set(withSpring(1, { damping: 7, stiffness: 280 }));
         onPress();
       }}>
       <Animated.View style={[styles.chip, selected && { backgroundColor: color, borderColor: shade(color, 0.15) }, anim]}>

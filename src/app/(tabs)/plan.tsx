@@ -207,7 +207,7 @@ function SimpleWeek() {
 
       {runs.length > 0 && (
         <>
-          <SectionTitle>This week's runs</SectionTitle>
+          <SectionTitle>This week’s runs</SectionTitle>
           <View style={{ gap: S.sm }}>
             {runs.map((r) => (
               <Card key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }}>
@@ -237,7 +237,7 @@ function SimpleWeek() {
         <Icon name="lock-closed" size={26} color={C.xp} />
         <View style={{ flex: 1 }}>
           <Txt v="h3">{unlock.title}</Txt>
-          <Txt v="small" color={C.inkSoft}>Level {unlock.level} and {unlock.keptWeeks} kept weeks. You're on level {d.level.level} with {d.keptTotal}.</Txt>
+          <Txt v="small" color={C.inkSoft}>Level {unlock.level} and {unlock.keptWeeks} kept weeks. You’re on level {d.level.level} with {d.keptTotal}.</Txt>
         </View>
       </Card>
       <View style={{ marginTop: S.md }}>

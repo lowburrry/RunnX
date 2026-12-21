@@ -69,8 +69,8 @@ export function Sheet({ visible, onClose, children, title }: { visible: boolean;
   const sheet = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const dim = useAnimatedStyle(() => ({ opacity: o.value }));
   const close = () => {
-    y.value = withTiming(600, { duration: 220, easing: Easing.in(Easing.cubic) });
-    o.value = withTiming(0, { duration: 220 });
+    y.set(withTiming(600, { duration: 220, easing: Easing.in(Easing.cubic) }));
+    o.set(withTiming(0, { duration: 220 }));
     setTimeout(onClose, 200);
   };
   return (
