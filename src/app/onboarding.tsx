@@ -95,7 +95,11 @@ function Teach({ text }: { text: string }) {
 }
 
 export default function Onboarding() {
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
+  // A saved plan can arrive from the cloud after this screen has opened.
+  useEffect(() => {
+    if (state.onboarded) router.replace('/today');
+  }, [state.onboarded]);
   const [i, setI] = useState(0);
   const [a, setA] = useState<OnboardingAnswers>({
     name: '',

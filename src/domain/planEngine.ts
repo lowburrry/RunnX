@@ -7,6 +7,7 @@
  */
 import { CATALOG, buildSteps, rangeFor, runSizes, type RunSizes } from './catalog';
 import { addDays, daysBetween, mondayOf } from './dates';
+import { variantMinutes } from './workoutLibrary';
 import type { Goal, Phase, PhaseName, Plan, PlannedWorkout, Range, Runner, WorkoutStep, WorkoutType } from './types';
 
 /** What run sizes are based on: the runner's level and current running. */
@@ -123,6 +124,11 @@ export interface VariantPick {
   xpMultiplier: number;
 }
 
+export function rangeOfSteps(steps: WorkoutStep[]): Range {
+  const minutes = Math.round(variantMinutes(steps));
+  return { min: minutes, max: minutes, unit: 'min' };
+}
+
 export function addWorkout(plan: Plan, weekIndex: number, date: string, type: WorkoutType, range: Range, goal?: Goal, variant?: VariantPick): Plan {
   const w: PlannedWorkout = {
     id: `w${weekIndex}-${date}-${type}-${Date.now().toString(36)}${(seq++).toString(36)}`,
@@ -131,7 +137,8 @@ export function addWorkout(plan: Plan, weekIndex: number, date: string, type: Wo
     type,
     title: variant && type !== 'timetrial' ? variant.name : titleFor(type, goal),
     purpose: variant?.summary ?? CATALOG[type].purpose,
-    range,
+    // A library or custom session has fixed steps, so the checked range comes from them.
+    range: variant && type !== 'timetrial' ? rangeOfSteps(variant.steps) : range,
     steps: variant?.steps ?? buildSteps(type, range),
     syncStatus: 'local',
     variantId: variant?.id,
@@ -178,5 +185,7 @@ export function weekIndexOf(plan: Plan, date: string): number {
 
 /** Changes a run's size (used by the B1 "shorten" fix). */
 export function resizeWorkout(plan: Plan, id: string, range: Range): Plan {
-  return { ...plan, workouts: plan.workouts.map((w) => (w.id === id ? { ...w, range, steps: w.variantId ? w.steps : buildSteps(w.type, range), syncStatus: queued(w) } : w)) };
+  // Resizing replaces a fixed session with the standard one, so the steps match the new size.
+  const standard = (w: PlannedWorkout) => (w.variantId ? { title: CATALOG[w.type].label, purpose: CATALOG[w.type].purpose, variantId: undefined, xpMultiplier: undefined } : {});
+  return { ...plan, workouts: plan.workouts.map((w) => (w.id === id ? { ...w, ...standard(w), range, steps: buildSteps(w.type, range), syncStatus: queued(w) } : w)) };
 }

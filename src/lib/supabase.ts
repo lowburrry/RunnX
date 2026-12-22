@@ -3,12 +3,14 @@
  * to the cloud from the first launch without an account screen. Row-level security
  * keeps every runner's row private. A real sign-in can later be linked to the same user.
  */
+import 'react-native-url-polyfill/auto';
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_KEY;
 
 /** Null when the env vars are missing: the app then keeps working offline only. */
 export const supabase =

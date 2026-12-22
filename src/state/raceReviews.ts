@@ -59,6 +59,26 @@ function subscribe(l: () => void) {
 
 const getSnapshot = () => snapshot;
 
+/** Keeps each runner's reviews apart: stashes the current list and loads the next runner's. */
+export async function switchReviewOwner(from: string | null, to: string | null) {
+  if (from === to) return;
+  await load();
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  const current = snapshot.reviews;
+  emit({ ready: true, reviews: [] });
+  // Reviews written before the runner had a cloud id go with them into their account.
+  if (!from) {
+    emit({ ready: true, reviews: current });
+    persist();
+    return;
+  }
+  await AsyncStorage.setItem(`${STORAGE_KEY}/${from}`, JSON.stringify(current));
+  const raw = to ? await AsyncStorage.getItem(`${STORAGE_KEY}/${to}`) : null;
+  emit({ ready: true, reviews: raw ? (JSON.parse(raw) as RaceReview[]) : [] });
+  persist();
+}
+
 /** Race reviews saved on this device: list, get, upsert, remove. */
 export function useRaceReviews() {
   const { ready, reviews } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);

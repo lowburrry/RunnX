@@ -25,6 +25,7 @@ const SYNC_TEXT: Record<SyncStatus, string> = {
   connecting: 'Connecting…',
   saving: 'Saving…',
   saved: 'Your runs and plan are backed up',
+  limited: 'Runs and plan are backed up. New training details stay on this device for now.',
   error: "Couldn't reach the cloud. Saved on this device for now",
 };
 
@@ -117,7 +118,7 @@ export default function Profile() {
       <SectionTitle>Your data</SectionTitle>
       <Card>
         {supabase && <Row icon="person-circle" title={account ? 'Signed in' : 'Create an account'} sub={account ?? 'Sign in so your runs and plan stay safe on any device'} right={<Icon name="chevron-forward" size={18} color={C.muted} />} onPress={() => router.push('/account')} />}
-        <Row icon="cloud-done" title="Cloud backup" sub={SYNC_TEXT[sync]} right={<Pill text={sync === 'saved' ? 'On' : sync === 'error' ? 'Offline' : sync === 'off' ? 'Off' : '…'} color={sync === 'error' ? C.danger : sync === 'saved' ? C.success : C.muted} tint={C.bg} />} />
+        <Row icon="cloud-done" title="Cloud backup" sub={SYNC_TEXT[sync]} right={<Pill text={sync === 'saved' ? 'On' : sync === 'limited' ? 'Limited' : sync === 'error' ? 'Offline' : sync === 'off' ? 'Off' : '…'} color={sync === 'error' ? C.danger : sync === 'saved' ? C.success : C.muted} tint={C.bg} />} />
       </Card>
 
       <View style={{ marginTop: S.xl }}>

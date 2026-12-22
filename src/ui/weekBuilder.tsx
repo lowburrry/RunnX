@@ -11,7 +11,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { CATALOG, REST_COLOR, formatRange } from '@/domain/catalog';
 import { DAY_LONG, DAY_SHORT, addDays, weekday } from '@/domain/dates';
 import { checkWeek, judgeChange, safeRange, typesFor, weekStatus, type CheckInput, type Finding, type Fix, type Tier } from '@/domain/guardrails';
-import { addWorkout, defaultRange, type Sizing, type VariantPick } from '@/domain/planEngine';
+import { addWorkout, defaultRange, rangeOfSteps, type Sizing, type VariantPick } from '@/domain/planEngine';
 import type { PlannedWorkout, Range, WorkoutType } from '@/domain/types';
 import { LOAD_LABELS, variantsFor, type WorkoutVariant } from '@/domain/workoutLibrary';
 
@@ -208,7 +208,6 @@ export function Guardrails({ findings, empty, onFix }: { findings: Finding[]; em
 }
 
 const toPick = (v: WorkoutVariant | (VariantPick & { type: WorkoutType })): VariantPick => ({ id: v.id, name: v.name, summary: v.summary, steps: v.steps, xpMultiplier: v.xpMultiplier });
-const QUALITY_BY_TIME: WorkoutType[] = ['tempo', 'threshold', 'intervals', 'vo2max', 'racepace', 'hills', 'strides'];
 
 /** Adding a run: pick the kind, then the session and how far, all checked live. */
 function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => void }) {
@@ -253,7 +252,6 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
   const library = variantsFor(type);
   const mine = (p.custom ?? []).filter((c) => c.type === type);
   const variant = library.find((v) => v.id === variantId) ?? mine.find((v) => v.id === variantId);
-  const byTime = !!variant && QUALITY_BY_TIME.includes(type) && 'approxMinutes' in variant;
   const after = addWorkout(p.input.plan, p.weekIndex, date, type, range, goal, variant ? toPick(variant) : undefined);
   const judged = judgeChange(p.input, after, p.weekIndex);
   const v = VERDICT[judged.verdict];
@@ -261,13 +259,6 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
   const chooseVariant = (id: string | null) => {
     tap();
     setVariantId(id);
-    const chosen = library.find((x) => x.id === id);
-    if (chosen && QUALITY_BY_TIME.includes(type)) {
-      const m = Math.round(chosen.approxMinutes / 5) * 5;
-      setRange({ min: m, max: m + 10, unit: 'min' });
-    } else if (!id || !chosen) {
-      setRange(safeRange(p.input, p.weekIndex, date, defaultRange(type, p.sizing, goal)));
-    }
   };
 
   const groups = ([1, 2, 3, 4, 5] as const).map((load) => ({ load, items: library.filter((x) => x.load === load) })).filter((g) => g.items.length > 0);
@@ -293,9 +284,15 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
         )}
 
         <View>
-          <Txt v="label" color={C.muted} style={{ marginBottom: S.sm }}>{byTime ? 'Total time' : 'How far'}</Txt>
-          <RangeEditor range={range} onChange={setRange} />
-          <Txt v="tiny" color={C.muted} style={{ marginTop: 6 }}>A range to land in, not a fixed number. Widen it if you like some room.</Txt>
+          <Txt v="label" color={C.muted} style={{ marginBottom: S.sm }}>{variant ? 'Total time' : 'How far'}</Txt>
+          {variant ? (
+            <Txt v="h2">{rangeOfSteps(variant.steps).min} min</Txt>
+          ) : (
+            <RangeEditor range={range} onChange={setRange} />
+          )}
+          <Txt v="tiny" color={C.muted} style={{ marginTop: 6 }}>
+            {variant ? 'This session has set steps. Pick Standard to choose your own range.' : 'A range to land in, not a fixed number. Widen it if you like some room.'}
+          </Txt>
         </View>
 
         {(library.length > 0 || mine.length > 0) && (
