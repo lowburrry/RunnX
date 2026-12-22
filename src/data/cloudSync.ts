@@ -8,9 +8,7 @@
  */
 import type { FinishedRun, Goal, Plan, PlannedWorkout, Quest, Runner } from '@/domain/types';
 
-import { supabase } from './supabase';
-
-export type SyncStatus = 'off' | 'connecting' | 'syncing' | 'synced' | 'error';
+import { supabase } from '@/lib/supabase';
 
 /** The part of the app state that is stored in the cloud. */
 export interface CloudState {
@@ -22,18 +20,8 @@ export interface CloudState {
   pausedWeeks: number[];
 }
 
-/** Signs in (anonymously the first time) and returns the user id. */
-export async function ensureUser(): Promise<string | null> {
-  if (!supabase) return null;
-  const { data } = await supabase.auth.getSession();
-  if (data.session) return data.session.user.id;
-  const { data: anon, error } = await supabase.auth.signInAnonymously();
+const fail = (error: { message: string; code: string } | null) => {
   if (error) throw error;
-  return anon.user?.id ?? null;
-}
-
-const fail = (error: { message: string } | null) => {
-  if (error) throw new Error(error.message);
 };
 
 function workoutRow(userId: string, planId: string, w: PlannedWorkout) {
@@ -124,7 +112,7 @@ export async function pushState(userId: string, s: CloudState): Promise<void> {
 }
 
 /** Loads the runner's saved state, or null if they have none yet. */
-export async function pullState(userId: string): Promise<CloudState | null> {
+export async function pullState(userId: string): Promise<{ state: CloudState; updatedAt: string } | null> {
   if (!supabase) return null;
   const { data: p, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
   fail(error);
@@ -161,7 +149,7 @@ export async function pullState(userId: string): Promise<CloudState | null> {
 
   const { data: rs, error: e4 } = await supabase.from('runs').select('*').eq('user_id', userId).order('date');
   fail(e4);
-  return {
+  const state: CloudState = {
     runner: {
       name: p.name,
       mode: p.mode,
@@ -191,6 +179,7 @@ export async function pullState(userId: string): Promise<CloudState | null> {
       demo: r.demo || undefined,
     })),
   };
+  return { state, updatedAt: p.updated_at };
 }
 
 /** "Start over": removes the runner's saved data. */

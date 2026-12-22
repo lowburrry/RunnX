@@ -21,9 +21,14 @@ export function inRange(w: PlannedWorkout, run: Pick<FinishedRun, 'distanceKm' |
   return v >= w.range.min * 0.95 && v <= w.range.max * 1.05;
 }
 
+/** Base XP for a session: harder workout variants are worth more. */
+export function baseXpFor(w: Pick<PlannedWorkout, 'type' | 'xpMultiplier'>): number {
+  return Math.round(CATALOG[w.type].baseXp * (w.xpMultiplier ?? 1));
+}
+
 /** The most a planned workout can earn. The week's cap is the sum of these. */
 export function maxXpFor(w: PlannedWorkout): number {
-  return CATALOG[w.type].baseXp + RANGE_BONUS;
+  return baseXpFor(w) + RANGE_BONUS;
 }
 
 export interface XpBreakdown {
@@ -45,8 +50,7 @@ export function xpForRun(
   earnedThisWeek: number,
   weekCap: number,
 ): XpBreakdown {
-  const type = workout?.type ?? 'easy';
-  const base = CATALOG[type].baseXp;
+  const base = workout ? baseXpFor(workout) : CATALOG.easy.baseXp;
   const rangeBonus = workout && inRange(workout, run) ? RANGE_BONUS : 0;
   const multiplier = streakMultiplier(streakWeeks);
   const raw = Math.round((base + rangeBonus) * multiplier);

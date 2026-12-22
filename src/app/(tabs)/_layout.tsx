@@ -1,7 +1,7 @@
 import { TabList, TabSlot, TabTrigger, Tabs, type TabTriggerSlotProps } from 'expo-router/ui';
 import { useEffect, type ComponentProps } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, Txt, tap } from '@/ui/kit';
@@ -20,7 +20,7 @@ type SlotProps = Omit<TabTriggerSlotProps, 'ref'> & Pick<ComponentProps<typeof P
 function TabButton({ isFocused, label, icon, color, ...props }: SlotProps & { label: string; icon: string; color: string }) {
   const s = useSharedValue(1);
   useEffect(() => {
-    if (isFocused) s.value = withSequence(withTiming(0.8, { duration: 90 }), withSpring(1, { damping: 6, stiffness: 260 }));
+    if (isFocused) s.value = withSequence(withTiming(0.94, { duration: 90 }), withTiming(1, { duration: 180 }));
   }, [isFocused, s]);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (

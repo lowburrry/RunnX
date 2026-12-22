@@ -25,6 +25,17 @@ In the output, you'll find options to open the app in a
 
 You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
 
+## Installable web build
+
+```bash
+npm run build:web
+npm run preview:web
+```
+
+Open `http://127.0.0.1:4173` and select **Install RunnX**. On a phone, open the deployed HTTPS site and follow the install guide. Deploy `dist/` at the root of an HTTPS host with a single-page app fallback to `index.html` for routes, while serving existing files (including `sw.js`) directly. Serve `index.html` and `sw.js` with revalidation (`Cache-Control: no-cache`).
+
+After one successful online load, the installed app can reopen offline with data saved on that browser. Account sign-in and cloud sync still require a connection. `npm run web` is for development and does not register the offline worker.
+
 ## Get a fresh project
 
 When you're ready, run:

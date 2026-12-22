@@ -64,6 +64,10 @@ export interface PlannedWorkout {
   finishedRunId?: string;
   movedFrom?: string;
   swappedFrom?: WorkoutType;
+  /** The catalog variant (or custom workout) this session was built from. */
+  variantId?: string;
+  /** Harder variants earn more XP. 1 when omitted. */
+  xpMultiplier?: number;
 }
 
 export type RunSource = 'watch' | 'app' | 'manual';
@@ -76,6 +80,10 @@ export interface FinishedRun {
   durationMin: number;
   avgPaceSecPerKm: number;
   avgHr?: number;
+  maxHr?: number;
+  /** Steps per minute. */
+  cadence?: number;
+  isRace?: boolean;
   /** 1 (very easy) to 5 (all out), asked after the run. */
   effort?: number;
   plannedWorkoutId?: string;
@@ -131,8 +139,14 @@ export type WatchBrand = 'apple' | 'garmin' | 'coros' | 'suunto';
 export interface Runner {
   name: string;
   mode: RunnerMode;
-  /** Running level from onboarding, used for volumes. */
+  /** Running level, set once from the onboarding answers. Runners can't change it. */
   experience: 'none' | 'some' | 'lots';
+  /** Weekly distance and run count at onboarding, used to size runs. */
+  weeklyKm?: number;
+  runsPerWeekNow?: number;
+  longestRecentKm?: number;
+  /** Why RunnX placed the runner at this level, shown on Profile. */
+  levelReason?: string;
   canJog10: boolean;
   xp: number;
   protectors: number;

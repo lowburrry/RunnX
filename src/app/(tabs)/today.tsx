@@ -9,10 +9,12 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } fro
 
 import { CATALOG, formatRange } from '@/domain/catalog';
 import { DAY_LETTER, DAY_LONG, addDays, daysBetween, weekday } from '@/domain/dates';
+import { tipFor } from '@/domain/tips';
 import type { PlannedWorkout } from '@/domain/types';
 import { useDerived, useStore } from '@/state/store';
 import { Screen, Sheet, StatusBar } from '@/ui/chrome';
 import { Flame, TypeBadge, WorkoutChart } from '@/ui/graphics';
+import { InstallGuide } from '@/ui/installGuide';
 import { Button, Card, Icon, Pill, ProgressBar, Rise, SectionTitle, Txt } from '@/ui/kit';
 import { RescheduleSheet } from '@/ui/reschedule';
 import { C, F, R, S, shade } from '@/ui/theme';
@@ -47,6 +49,8 @@ export default function Today() {
         </Txt>
       </Rise>
 
+      <InstallGuide />
+
       {state.runner.injuryPaused && (
         <Rise delay={60} style={{ marginTop: S.lg }}>
           <Card color={C.shieldTint} border="#B8E6FC" style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
@@ -72,6 +76,10 @@ export default function Today() {
         ) : (
           <RestCard next={d.nextWorkout} />
         )}
+      </Rise>
+
+      <Rise delay={200} style={{ marginTop: S.lg }}>
+        <CoachTip kind={todayRun?.type ?? todayDone?.type ?? 'rest'} today={d.today} />
       </Rise>
 
       {showCheckIn && (
@@ -130,6 +138,21 @@ export default function Today() {
       <RescheduleSheet workout={moving} onClose={() => setMoving(null)} />
       <CheckInSheet visible={checkIn} workouts={thisWeek.filter((w) => !w.finishedRunId && w.date >= d.today)} onClose={() => setCheckIn(false)} onMove={(w) => { setCheckIn(false); setTimeout(() => setMoving(w), 250); }} />
     </Screen>
+  );
+}
+
+function CoachTip({ kind, today }: { kind: PlannedWorkout['type'] | 'rest'; today: string }) {
+  const tip = tipFor(kind, today);
+  return (
+    <View style={{ flexDirection: 'row', gap: S.md, backgroundColor: C.successTint, borderRadius: R.lg, padding: S.md, alignItems: 'center' }}>
+      <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: C.success, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={tip.icon} size={18} color="#fff" />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Txt v="tiny" color={C.successDark}>COACH TIP</Txt>
+        <Txt v="small" color={C.successDark} style={{ fontFamily: F.bold }}>{tip.text}</Txt>
+      </View>
+    </View>
   );
 }
 

@@ -1,5 +1,5 @@
 /**
- * The RunnX codebook: 40 running rules (A1 to G4) that shape the plans
+ * The RunnX codebook: the running rules (A1 to G5) that shape the plans
  * runners build for themselves. RunnX never writes the plan; these rules
  * check it and teach why. Spec: "Training philosophy and guardrails".
  *
@@ -67,6 +67,8 @@ export interface Rule {
   tier: Tier;
   evidence: Evidence;
   why: string;
+  /** How to follow it in practice, in plain words. */
+  how?: string;
   source?: string;
   phases?: PhaseName[];
   /** Goal distances the rule applies to; all when omitted. */
@@ -396,13 +398,16 @@ export const RULES: Rule[] = [
   },
   {
     id: 'D2', area: 'D', tier: 'guideline', evidence: 'Coaching practice',
-    title: 'The long run is at most about 30% of the week’s distance',
-    why: 'Keeps one run from dominating the week.',
+    title: 'The long run is at most about 35% of the week’s distance (40% if you run 3 times a week or fewer)',
+    why: 'Keeps one run from dominating the week. Runners on fewer days a week can let the long run take a bigger share.',
+    source: 'Pfitzinger & Douglas, Advanced Marathoning; Hudson, Run Faster',
     check: ({ workouts }) => {
       const long = workouts.find(isLong);
-      if (!long || workouts.filter(notRace).length < 3) return [];
+      const runs = workouts.filter(notRace);
+      if (!long || runs.length < 3) return [];
+      const cap = runs.length <= 3 ? 0.42 : 0.37;
       const share = minutesOf(long) / volume(workouts);
-      return share > 0.35 ? [{ kind: 'limit', workoutId: long.id, message: `Your long run is ${pct(share)} of the week. Aim for about 30% or less.` }] : [];
+      return share > cap ? [{ kind: 'limit', workoutId: long.id, message: `Your long run is ${pct(share)} of the week. Aim for about ${runs.length <= 3 ? '40' : '35'}% or less.` }] : [];
     },
   },
   {
@@ -453,6 +458,34 @@ export const RULES: Rule[] = [
     check: ({ workouts }) => {
       const long = workouts.find((w) => isLong(w) && maxMinutesOf(w) > 90);
       return long ? [{ kind: 'limit', workoutId: long.id, message: 'Over 90 minutes: practise fuelling, about 30 to 60 g of carbs an hour.' }] : [];
+    },
+  },
+
+  {
+    id: 'D7', area: 'D', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'One long run a week, no more',
+    why: 'A long run needs a few days to recover from. Two or three in a week stack that fatigue and raise injury risk without adding endurance.',
+    source: 'Haugen 2022; Pfitzinger & Douglas, Advanced Marathoning',
+    check: ({ workouts }) => {
+      const longs = workouts.filter(isLong);
+      return longs.length > 1
+        ? [{ kind: 'limit', workoutId: longs[1].id, fixes: ['easy', 'remove'], message: `You already have a long run on ${dayName(longs[0].date)}. One long run a week is enough: make this one an easy run.` }]
+        : [];
+    },
+  },
+  {
+    id: 'D8', area: 'D', tier: 'guideline', evidence: 'Coaching practice',
+    title: 'The long run is clearly your longest run of the week, about 1.5 to 2 times an easy run',
+    why: 'Its job is to stretch your endurance. If it is barely longer than your other runs, it is just another easy run.',
+    source: 'Pfitzinger & Douglas, Advanced Marathoning; Daniels, Running Formula',
+    check: ({ workouts }) => {
+      const long = workouts.find(isLong);
+      const others = workouts.filter((w) => notRace(w) && !isLong(w) && w.type !== 'showup');
+      if (!long || others.length === 0) return [];
+      const biggest = Math.max(...others.map(minutesOf));
+      return minutesOf(long) < biggest * 1.3
+        ? [{ kind: 'limit', workoutId: long.id, message: 'Your long run is barely longer than your other runs. Make it about 1.5 to 2 times an easy run.' }]
+        : [];
     },
   },
 
@@ -564,12 +597,72 @@ export const RULES: Rule[] = [
   },
   {
     id: 'G4', area: 'G', tier: 'absolute', evidence: 'Moderate', beginnerSafe: true,
-    title: 'B1, F1 and F2 apply from the first run',
+    title: 'The 10% longest-run rule, the pain rule and the sickness rule apply from the first run',
     why: 'Safety codes hold for everyone.',
     source: 'Frandsen 2025',
     appliedBy: 'Always on',
   },
+  {
+    id: 'G5', area: 'G', tier: 'absolute', evidence: 'Coaching practice',
+    title: 'Run/walk is for absolute beginners only, as their version of the easy run',
+    why: 'Walk breaks help brand-new runners adapt. Once you can run 30 minutes non-stop, easy running builds more fitness, so run/walk is retired.',
+    source: 'Relph 2023; Couch to 5K (NHS)',
+    appliedBy: 'Workout choices',
+    check: ({ runner, workouts }) => {
+      if (runner.experience === 'none') return [];
+      const rw = workouts.find((w) => w.type === 'runwalk');
+      return rw ? [{ kind: 'limit', workoutId: rw.id, fixes: ['easy', 'remove'], message: 'Run/walk is for absolute beginners. Make it an easy run instead.' }] : [];
+    },
+  },
 ];
+
+/** How to follow each rule, in plain words. */
+const HOW: Record<string, string> = {
+  A1: 'Count your week in minutes. Hard minutes (tempo, threshold, intervals) should be about one in five. If a week feels heavy, turn a session into an easy run.',
+  A2: 'Pick your two key sessions for the week first, then fill the rest with easy running. The long run doesn’t count as one of the two.',
+  A3: 'Put an easy run or a rest day between any two hard sessions, for example Tuesday and Friday rather than Tuesday and Wednesday.',
+  A4: 'Treat the day after your long run as easy or rest. A common pattern is long run on Sunday, easy on Monday.',
+  A5: 'Use the talk test: you should be able to speak in full sentences. If you can’t, slow down, even if it feels too slow.',
+  A6: 'Jog easily for 10 to 15 minutes before the hard part and 5 to 10 minutes after. RunnX adds these to every quality workout for you.',
+  A7: 'Keep the hard part of a tempo or threshold session to about 20 to 50 minutes in total. Split it into blocks with short jogs if that helps.',
+  A8: 'Add up only the fast repeats, not the jogs. Keep that to about 8% of your week, which is often 3 to 6 km for recreational runners.',
+  B1: 'Look at your longest run of the last month and add no more than 10%. If your longest was 60 minutes, your next one tops out at about 66.',
+  B2: 'Compare this week with two weeks ago. If you ran 20 km then, stay under about 26 km now.',
+  B3: 'Every third or fourth week, plan about a quarter less. You will often feel fitter the week after.',
+  B4: 'When you add distance, keep the number of hard sessions the same, and the other way round.',
+  B5: 'After two or more weeks off, start again at about half what you used to run and build back over a few weeks.',
+  B6: 'Leave at least one day a week with no running at all. Walking, stretching or strength work is fine.',
+  C1: 'Start with easy distance (base), then add sessions (build), then make them race-like (race-specific), then ease off (taper). The Full block view shows where you are.',
+  C2: 'Choose a race date that leaves at least this many weeks. If the race is sooner, pick a shorter distance or treat it as a training run.',
+  C3: 'In the first two weeks of a block, plan mostly easy runs with at most one harder session.',
+  C4: 'In the base phase keep harder work light: a short tempo run, or strides and hills if you like them.',
+  C5: 'As the race gets close, make your sessions look more like the race: goal-pace blocks, and long runs with goal-pace finishes for longer races.',
+  C6: 'Plan your biggest week just before the taper starts, not earlier in the block.',
+  D1: 'In build and race-specific weeks, make one run each week your long run.',
+  D2: 'Add up your week. The long run should be no more than about a third of it.',
+  D3: 'Cap long runs at about 3 hours, even for marathons. Beyond that, the injury cost rises faster than the benefit.',
+  D4: 'In the last weeks before the taper, add goal-pace blocks near the end of at least three long runs.',
+  D5: 'Plan at least two long runs of 28 to 35 km (about 2.5 hours) before the marathon taper.',
+  D6: 'On runs over 90 minutes, try a gel or sports drink every 20 to 30 minutes. Race day is not the day to try it first.',
+  D7: 'Choose one day for your long run, often the weekend. Every other run that week is easy or a planned session.',
+  D8: 'If your easy runs are about 6 km, a long run of 9 to 12 km is about right.',
+  E1: 'In the last one to two weeks, cut your distance by about half but keep running on the same days, with a little pace.',
+  E2: 'Do your last hard session 3 to 5 days before the race. After that, keep it easy with a few strides.',
+  E3: 'Use the shoes, breakfast and fuel you trained with. Save the new kit for after the race.',
+  E4: 'After the race, run easy or rest. Longer races need longer recovery.',
+  E5: 'Plan no more than two or three marathons a year, with a full block for each.',
+  F1: 'If pain makes you limp or change your stride, stop and turn on the injury pause. Your streak is frozen while you recover.',
+  F2: 'Do the neck check: head cold only, an easy run is fine. Fever, chest or body aches, rest.',
+  F3: 'Two or three short sessions a week of squats, lunges, calf raises and core work. Keep them light in race week.',
+  F4: 'Aim for about 8 hours a night, especially in big training weeks.',
+  F5: 'Eat enough on training days, especially carbohydrate around long and hard runs. Being hungry all the time is a warning sign.',
+  G1: 'Pick how many times a week you’ll run. Any day and any length counts.',
+  G2: 'Keep every run easy for now. New kinds of runs unlock as you level up.',
+  G3: 'Keep your first runs to 20 to 30 minutes, with walk breaks if you like.',
+  G4: 'Never add more than 10% to your longest run, stop if pain changes how you run, and rest when you are sick.',
+  G5: 'Absolute beginners use run/walk as their easy run. Everyone else plans easy runs.',
+};
+for (const rule of RULES) rule.how = HOW[rule.id];
 
 // Engine --------------------------------------------------------------------
 
@@ -626,7 +719,7 @@ export function weekStatus(findings: Finding[]): WeekStatus {
 export const ruleById = (id: string) => RULES.find((r) => r.id === id);
 
 /** Rules that flag one run; the others judge the week as a whole. */
-const PER_RUN = new Set(['A3', 'A4', 'A6', 'A7', 'A8', 'B1', 'C1', 'C4', 'D2', 'D3', 'D6', 'E2', 'E4', 'G2', 'G3']);
+const PER_RUN = new Set(['A3', 'A4', 'A6', 'A7', 'A8', 'B1', 'C1', 'C4', 'D2', 'D3', 'D6', 'D7', 'D8', 'E2', 'E4', 'G2', 'G3', 'G5']);
 
 export type Verdict = 'good' | 'ok' | 'warn' | 'blocked';
 
@@ -644,11 +737,14 @@ export function judgeChange(input: CheckInput, after: Plan, weekIndex: number): 
   }
   added.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier]);
   const worst = added[0];
-  if (!worst) return { verdict: 'good', reason: 'fits your codes' };
+  if (!worst) return { verdict: 'good', reason: '' };
   const verdict = worst.tier === 'absolute' ? 'blocked' : worst.tier === 'guideline' ? 'warn' : 'ok';
-  return { verdict, reason: `${worst.ruleId}: ${worst.message}`, ruleId: worst.ruleId };
+  return { verdict, reason: worst.message, ruleId: worst.ruleId };
 }
 
-export function typesFor(stage: number): WorkoutType[] {
-  return (Object.keys(CATALOG) as WorkoutType[]).filter((t) => t !== 'showup' && t !== 'timetrial' && CATALOG[t].unlockStage <= stage);
+/** Workout types a runner can add: unlocked ones, and run/walk only for absolute beginners (G5). */
+export function typesFor(stage: number, experience: Runner['experience'] = 'some'): WorkoutType[] {
+  return (Object.keys(CATALOG) as WorkoutType[]).filter(
+    (t) => t !== 'showup' && t !== 'timetrial' && CATALOG[t].unlockStage <= stage && (!CATALOG[t].beginnerOnly || experience === 'none'),
+  );
 }

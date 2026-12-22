@@ -2,9 +2,13 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming, Easing } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, Easing } from 'react-native-reanimated';
 
 import { C, F, R, S, shade } from './theme';
+
+/** Press feedback: a short, smooth settle rather than a bounce. */
+const PRESS_IN = { duration: 90, easing: Easing.out(Easing.quad) };
+const PRESS_OUT = { duration: 180, easing: Easing.out(Easing.cubic) };
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -88,8 +92,8 @@ export function Button({
   return (
     <Pressable
       disabled={disabled}
-      onPressIn={() => { press.value = withTiming(1, { duration: 70 }); }}
-      onPressOut={() => { press.value = withSpring(0, { damping: 12, stiffness: 300 }); }}
+      onPressIn={() => { press.value = withTiming(1, PRESS_IN); }}
+      onPressOut={() => { press.value = withTiming(0, PRESS_OUT); }}
       onPress={() => { tap('medium'); onPress?.(); }}
       style={[{ borderRadius: R.md, backgroundColor: lipColor, paddingBottom: lip }, style]}>
       <Animated.View
@@ -118,7 +122,7 @@ export function Button({
 /** Rounded card with a soft lip, Duolingo-style. Pressable when onPress is given. */
 export function Card({ children, style, onPress, color = C.card, border = C.line }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; color?: string; border?: string }) {
   const press = useSharedValue(0);
-  const anim = useAnimatedStyle(() => ({ transform: [{ translateY: press.value * 2 }, { scale: 1 - press.value * 0.01 }] }));
+  const anim = useAnimatedStyle(() => ({ transform: [{ translateY: press.value * 1.5 }] }));
   const body = (
     <Animated.View style={[styles.card, { backgroundColor: color, borderColor: border, borderBottomColor: shade(border === C.line ? C.lineDark : border, 0.08) }, anim, style]}>
       {children}
@@ -127,8 +131,8 @@ export function Card({ children, style, onPress, color = C.card, border = C.line
   if (!onPress) return body;
   return (
     <Pressable
-      onPressIn={() => { press.value = withTiming(1, { duration: 80 }); }}
-      onPressOut={() => { press.value = withSpring(0); }}
+      onPressIn={() => { press.value = withTiming(1, PRESS_IN); }}
+      onPressOut={() => { press.value = withTiming(0, PRESS_OUT); }}
       onPress={() => { tap(); onPress(); }}>
       {body}
     </Pressable>
@@ -168,8 +172,7 @@ export function OptionCard({ selected, onPress, title, subtitle, icon, color = C
     <Pressable
       onPress={() => {
         tap();
-        s.set(0.94);
-        s.set(withSpring(1, { damping: 8, stiffness: 260 }));
+        s.set(withSequence(withTiming(0.98, PRESS_IN), withTiming(1, PRESS_OUT)));
         onPress();
       }}>
       <Animated.View
@@ -200,8 +203,7 @@ export function Chip({ label, selected, onPress, color = C.brand }: { label: str
     <Pressable
       onPress={() => {
         tap();
-        s.set(0.88);
-        s.set(withSpring(1, { damping: 7, stiffness: 280 }));
+        s.set(withSequence(withTiming(0.96, PRESS_IN), withTiming(1, PRESS_OUT)));
         onPress();
       }}>
       <Animated.View style={[styles.chip, selected && { backgroundColor: color, borderColor: shade(color, 0.15) }, anim]}>
@@ -236,7 +238,7 @@ export function Rise({ children, delay = 0, style }: { children: ReactNode; dela
     const t = setTimeout(() => { p.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) }); }, delay);
     return () => clearTimeout(t);
   }, [delay, p]);
-  const anim = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 14 }] }));
+  const anim = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 8 }] }));
   return <Animated.View style={[anim, style]}>{children}</Animated.View>;
 }
 

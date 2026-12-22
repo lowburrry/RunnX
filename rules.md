@@ -56,6 +56,7 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 3. Runners start signed in anonymously. Email or Apple sign-in can be linked to the same account later.
 4. Row-level security: each runner can only read and change their own rows.
 5. Schema changes go in `supabase/migrations/`.
+6. The current app backs up a full state snapshot when available and restores older backups from the original tables. Until the snapshot migration is applied, the original tables still back up the core plan and runs.
 
 ## The codebook
 

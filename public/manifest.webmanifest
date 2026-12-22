@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "RunnX",
+  "short_name": "RunnX",
+  "description": "Plan your runs, build a habit, and track your progress.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#FF6B2C",
+  "background_color": "#FF6B2C",
+  "icons": [
+    { "src": "/icons/runnx-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/runnx-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
