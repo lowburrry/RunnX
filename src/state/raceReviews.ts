@@ -67,15 +67,13 @@ export async function switchReviewOwner(from: string | null, to: string | null) 
   saveTimer = null;
   const current = snapshot.reviews;
   emit({ ready: true, reviews: [] });
-  // Reviews written before the runner had a cloud id go with them into their account.
-  if (!from) {
-    emit({ ready: true, reviews: current });
-    persist();
-    return;
-  }
-  await AsyncStorage.setItem(`${STORAGE_KEY}/${from}`, JSON.stringify(current));
+  if (from) await AsyncStorage.setItem(`${STORAGE_KEY}/${from}`, JSON.stringify(current));
   const raw = to ? await AsyncStorage.getItem(`${STORAGE_KEY}/${to}`) : null;
-  emit({ ready: true, reviews: raw ? (JSON.parse(raw) as RaceReview[]) : [] });
+  const theirs = raw ? (JSON.parse(raw) as RaceReview[]) : [];
+  // Reviews written before the runner had a cloud id join the ones already in their account.
+  const unowned = from ? [] : current;
+  const ids = new Set(unowned.map((r) => r.id));
+  emit({ ready: true, reviews: [...theirs.filter((r) => !ids.has(r.id)), ...unowned].sort(byRaceDate) });
   persist();
 }
 
