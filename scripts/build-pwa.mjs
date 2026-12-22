@@ -1,8 +1,18 @@
 import { createHash } from 'node:crypto';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 
 const dist = resolve('dist');
+
+// Hosts such as Vercel never upload folders named node_modules, so fonts and images must move.
+await rename(resolve(dist, 'assets/node_modules'), resolve(dist, 'assets/vendor')).catch((error) => {
+  if (error.code !== 'ENOENT') throw error;
+});
+for (const name of await readdir(resolve(dist, '_expo'), { recursive: true })) {
+  if (!name.endsWith('.js')) continue;
+  const path = resolve(dist, '_expo', name);
+  await writeFile(path, (await readFile(path, 'utf8')).replaceAll('assets/node_modules/', 'assets/vendor/'));
+}
 const files = (await readdir(dist, { recursive: true, withFileTypes: true }))
   .filter((entry) => entry.isFile())
   .map((entry) => resolve(entry.parentPath, entry.name).slice(dist.length + 1).split(sep).join('/'))
