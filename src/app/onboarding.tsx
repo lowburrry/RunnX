@@ -450,7 +450,7 @@ export default function Onboarding() {
           <View style={{ padding: S.lg, gap: S.sm, borderTopWidth: step === 'welcome' ? 0 : 2, borderTopColor: C.line }}>
             {step === 'welcome' ? (
               <>
-                <Button title="Get started" color="#fff" textColor={C.brand} onPress={next} />
+                <Button title="Get started" color="#FFFFFF" textColor={C.brand} onPress={next} />
                 {supabase && <Button title="I already have an account" variant="ghost" color="#fff" onPress={() => router.push('/account')} />}
                 <InstallGuide onBrand />
               </>
