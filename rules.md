@@ -79,12 +79,12 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 
 ## The codebook
 
-40 rules in seven areas (A to G), stored as data in `src/domain/guardrails.ts`.
+45 rules in seven areas (A to G), stored as data in `src/domain/guardrails.ts`.
 
 | Tier | What it does | Count |
 | --- | --- | --- |
-| Absolute code | Can't be broken. The app won't save a week that breaks one and offers fixes (shorten, make easy, remove). | 22 |
-| Guideline | Shows a warning with the reason. The runner may keep their choice. | 13 |
+| Absolute code | Can't be broken. The app won't save a week that breaks one and offers fixes (shorten, make easy, remove). | 23 |
+| Guideline | Shows a warning with the reason. The runner may keep their choice. | 17 |
 | Tip | A short lesson at the moment it matters. | 5 |
 
 Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large studies or clear physiology), Limited (small or inconclusive studies), Coaching practice (how proven coaches and top runners train).
@@ -97,7 +97,7 @@ Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large stu
 - A4 No hard session the day after a long run
 - A6 Every quality session has a 10 to 15 min warm-up and a cool-down
 - B1 No run more than 10% longer than your longest run in the past 30 days
-- B2 Weekly distance rises no more than about 30% over two weeks
+- B2 Weekly distance stays within about 30% of what the runner usually covers (3 km of room for very small weeks)
 - B6 At least one full rest day a week for beginners and improvers
 - C1 A block runs base, build, race-specific, taper
 - C2 Minimum block length: 6 weeks for 5 km, 8 for 10 km, 10 for a half, 14 for a marathon
@@ -105,16 +105,25 @@ Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large stu
 - C5 Workouts become more race-specific as the race nears
 - D1 One long run every build week, for goals of 10 km and up
 - D4 Half and full marathon builds include at least 3 long runs with goal-pace segments
+- D7 One long run a week, no more
 - E1 Taper: cut volume 40 to 60% over the final 1 to 2 weeks, keep intensity and frequency
 - E2 Last hard session 3 to 5 days before the race
 - E4 After a race, easy or off (1 to 2 weeks after a marathon, 3 to 7 days after a half, 2 to 3 days after 5 to 10 km)
 - F1 Pain that changes how you run means stop and use the injury pause
 - F2 Fever or symptoms below the neck: no running
 - G1 Consistency first: a weekly run count, any days, any length
-- G2 All runs easy until harder training unlocks
 - G4 B1, F1 and F2 apply from the first run
+- G5 Run/walk is for absolute beginners only
 
-**Guidelines:** A7 threshold dose, A8 VO2max dose, B3 lighter week every 3 to 4 weeks, B4 don't raise distance and intensity together, B5 restart at half after 2+ weeks off, C4 base-phase quality limited, C6 peak week just before taper, D2 long run at most about 30% of the week, D3 long runs capped at about 3 hours, D5 two 28 to 35 km long runs for a marathon, E5 at most 2 to 3 marathons a year, F3 strength training 2 to 3 times a week, G3 start small and progress slowly.
+**Guidelines:** A7 threshold dose, A8 VO2max dose, B3 lighter week (20 to 40% less) every 3 to 4 weeks, B4 don't raise distance and intensity together, B5 restart at half after 2+ weeks off, B7 hold weekly distance or add up to about 10%, C4 base-phase quality limited, C6 peak week just before taper, D2 long run at most about 35% of the week (40% on 3 runs or fewer, 45 to 50% before a half or marathon), D3 long runs capped at about 3 hours, D5 two 28 to 35 km long runs for a marathon, D8 long run about 1.5 to 2 times an easy run, E5 at most 2 to 3 marathons a year, F3 strength training 2 to 3 times a week, G2 start easy and add harder kinds one at a time, G3 start small and progress slowly, G6 one hard session a week in the first 12 weeks.
+
+**Weekly distance.** Each week gets a suggested range (`src/domain/mileage.ts`), shown while planning and on Progress.
+
+1. "Usual" is the biggest of the last 4 weeks, unless it stands out from the rest. Before there are runs, the sign-up distance is used.
+2. A normal week is about 15% under to 10% over usual. Lighter weeks are 60 to 80% of it. Taper weeks step down from the biggest week. After 2+ weeks off, the range restarts at half.
+3. The range is advice (B3, B5, B7). Only the wide limits block a week (B2, and E1 in a taper).
+4. The evidence for weekly growth limits is thin, and the rules say so. The best-supported limit is on a single run (B1).
+5. Absolute beginners who train by time get a run count, with no distance target.
 
 **Tips:** A5 easy runs stay conversational, D6 fuel long runs over 90 min, E3 nothing new in race week, F4 aim for 8 hours of sleep, F5 eat enough to fuel your training.
 
@@ -147,3 +156,5 @@ Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large stu
 | 2026-12-23 | Workouts are only completed on the day they are planned. Other runs are saved as extra runs with their own kind and earn half an easy run's XP. Runs already matched to another day stay as they are. |
 | 2026-12-23 | A hard run the day after a hard run earns no XP, and RunnX asks runners to move or ease a hard workout planned right after one. |
 | 2026-12-23 | When a week has no day left to move a workout to, the move sheet also offers next week. |
+| 2026-12-23 | Weekly distance matters in almost every plan, so each week has a range that suits the runner, and growth stays steady. |
+| 2026-12-23 | Longest run is no longer a trend; it stays under personal bests. Weekly distance is the main trend, next to easy pace, training load, easy running and consistency. |

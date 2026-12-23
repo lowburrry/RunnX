@@ -104,7 +104,7 @@ export function WeekAfter({ input, weekIndex, run }: { input: CheckInput; weekIn
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, marginTop: S.md }}>
       <Icon name={icon} size={18} color={color} />
       <Txt v="small" color={C.inkSoft} style={{ flex: 1 }}>
-        Brings your week to about <Txt v="small" color={C.ink} style={{ fontFamily: F.bold }}>{km(total)} km</Txt>. {rangeText(m)} suits it.
+        Makes about <Txt v="small" color={C.ink} style={{ fontFamily: F.bold }}>{km(total)} km</Txt> this week. {rangeText(m)} suits you.
       </Txt>
     </View>
   );

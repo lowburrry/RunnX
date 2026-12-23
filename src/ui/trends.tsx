@@ -322,7 +322,7 @@ export function WeeklyDistance({ mileage, onOpen }: { mileage: Mileage; onOpen: 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: S.lg, rowGap: 4 }}>
             {weeks.some((x) => x.range) && <Key color={BAND} text="Suits you" />}
             <Key color={C.flame} text="Run" />
-            {weeks.some((x) => x.planned > 0) && <Key color={PLANNED} text="Still planned" />}
+            {weeks.some((x) => x.planned > 0) && <Key color="#fff" border={PLANNED} text="Still planned" />}
           </View>
           {text && <Txt v="body" style={{ fontFamily: F.bold }}>{text}</Txt>}
         </>
@@ -352,12 +352,12 @@ function weekNote(w: MileageWeek, unit: Mileage['unit'], now: boolean): string {
 }
 
 const BAND = '#FFE3BF';
-const PLANNED = '#FFCB80';
+const PLANNED = '#FFB347';
 
-function Key({ color, text }: { color: string; text: string }) {
+function Key({ color, border = color, text }: { color: string; border?: string; text: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-      <View style={{ width: 11, height: 11, borderRadius: 3, backgroundColor: color }} />
+      <View style={{ width: 11, height: 11, borderRadius: 3, borderWidth: 2, borderColor: border, backgroundColor: color }} />
       <Txt v="tiny" color={C.muted}>{text}</Txt>
     </View>
   );
@@ -386,7 +386,7 @@ function DistanceChart({ weeks, unit, picked, onPick }: { weeks: MileageWeek[]; 
                 accessibilityLabel={`${i === weeks.length - 1 ? 'This week' : `Week of ${prettyDate(w.start)}`}, ${amount(w.done, unit)}`}
                 onPress={() => { tap(); onPick(i); }}>
                 {w.range && <View style={{ position: 'absolute', left: 0, right: 0, bottom: at(w.range.min), height: at(w.range.max - w.range.min), backgroundColor: BAND }} />}
-                {w.planned > 0 && <View style={{ position: 'absolute', bottom: 0, width: '62%', maxWidth: 26, height: at(w.done + w.planned), borderRadius: 6, borderBottomLeftRadius: 2, borderBottomRightRadius: 2, backgroundColor: PLANNED }} />}
+                {w.planned > 0 && <View style={{ position: 'absolute', bottom: 0, width: '62%', maxWidth: 26, height: at(w.done + w.planned), borderRadius: 6, borderBottomLeftRadius: 2, borderBottomRightRadius: 2, borderWidth: 2, borderColor: PLANNED, backgroundColor: '#fff' }} />}
                 {(w.done > 0 || !w.planned) && <Bar height={at(w.done)} color={C.flame} delay={i * 35} faded={i !== picked} />}
               </Pressable>
             ))}
@@ -396,7 +396,7 @@ function DistanceChart({ weeks, unit, picked, onPick }: { weeks: MileageWeek[]; 
       <View style={{ flexDirection: 'row', marginLeft: 28, marginTop: 6, height: 14 }}>
         {weeks.map((w, i) => (
           <View key={w.start} style={{ flex: 1, alignItems: 'center' }}>
-            {(weeks.length - 1 - i) % 3 === 0 && <Txt v="tiny" color={i === picked ? C.ink : C.muted} numberOfLines={1} style={{ width: 52, textAlign: 'center' }}>{i === weeks.length - 1 ? 'Now' : prettyDate(w.start)}</Txt>}
+            {(weeks.length - 1 - i) % 3 === 0 && <Txt v="tiny" color={i === picked ? C.ink : C.muted} numberOfLines={1} style={{ width: 52, maxWidth: 52, textAlign: 'center' }}>{i === weeks.length - 1 ? 'Now' : prettyDate(w.start)}</Txt>}
           </View>
         ))}
       </View>

@@ -240,7 +240,9 @@ export function typicalWeeks(weeks: Frame[], from: number, distance: RaceDistanc
     const ceiling = Math.max(first, cap * PHASE_CAP[w.phase]);
     const aim = aims.get(w.index);
     const share = aim && !w.isRecovery ? Math.max(aim * longShare(runsPerWeek, aim, w.phase, distance) * perKm, Math.min(first, START_MINUTES)) : Infinity;
-    const grown = Math.min(share, w.index > from && !w.isRecovery ? Math.min(ceiling, best * LONG_GROWTH) : best);
+    // Weeks already run don't hold back what the runner can do now.
+    const reach = w.index <= from ? first : w.isRecovery ? best : Math.min(ceiling, best * LONG_GROWTH);
+    const grown = Math.min(share, reach);
     held = grown > best || w.index <= from ? 0 : held + 1;
     best = grown;
     const long = w.isRecovery ? Math.min(best * 0.8, aim ? aim * longShare(runsPerWeek, aim, w.phase, distance) * perKm : Infinity) : held % 2 === 1 && w.phase === 'base' ? best * 0.85 : best;

@@ -33,8 +33,9 @@ export default function Progress() {
         <StreakCard onPress={() => router.push('/streak')} />
       </Rise>
 
-      <SectionTitle>Your weeks</SectionTitle>
-      <WeeklyDistance mileage={picture.mileage} onOpen={() => dispatch({ type: 'completeQuest', id: 'ability' })} />
+      <Rise delay={80} style={{ marginTop: S.lg }}>
+        <WeeklyDistance mileage={picture.mileage} onOpen={() => dispatch({ type: 'completeQuest', id: 'ability' })} />
+      </Rise>
 
       <Ability picture={picture} track={d.compass.track} />
 

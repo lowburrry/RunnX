@@ -10,7 +10,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { CATALOG, REST_COLOR, formatRange } from '@/domain/catalog';
 import { DAY_LONG, DAY_SHORT, addDays, weekday } from '@/domain/dates';
-import { checkWeek, safeRange, typesFor, weekStatus, type CheckInput, type Finding, type Fix, type Tier } from '@/domain/guardrails';
+import { checkWeek, safeRange, sizingFor, typesFor, weekStatus, type CheckInput, type Finding, type Fix, type Tier } from '@/domain/guardrails';
 import { timeFor } from '@/domain/habitEngine';
 import { defaultRange, type Sizing, type VariantPick } from '@/domain/planEngine';
 import type { FinishedRun, Goal, PlannedWorkout, Range, TimeSlot, WorkoutType } from '@/domain/types';
@@ -333,9 +333,10 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
   const date = p.date;
   const options = useMemo(() => {
     if (!date) return [];
-    return typesFor(p.stage, p.sizing.experience)
+    const sizing = sizingFor(p.input, p.weekIndex, p.sizing);
+    return typesFor(p.stage, sizing.experience)
       .map((t) => {
-        const r = safeRange(p.input, p.weekIndex, date, defaultRange(t, p.sizing, goal));
+        const r = safeRange(p.input, p.weekIndex, date, defaultRange(t, sizing, goal));
         return { t, range: r, ...judgeOnDay(p.input, p.weekIndex, date, standardSession(t, r)) };
       })
       .sort((a, b) => VERDICT_RANK[a.verdict] - VERDICT_RANK[b.verdict]);

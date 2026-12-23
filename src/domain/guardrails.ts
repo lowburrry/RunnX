@@ -191,12 +191,13 @@ const SMALL_WEEK_KM = 20;
 const smallWeek = (m?: WeekMileage) => (m?.usual ?? 0) < SMALL_WEEK_KM;
 const rangeKm = (r: { min: number; max: number }) => `${r.min} to ${r.max} km`;
 
-/** The fixes for a week that is too big: shorten its last run if enough of it is left, or take it out. */
+/** The fixes for a week that is too big: take its last run out, or shorten it to fit the range, or only the limit if the range would cut it by more than half. */
 function trimToFit(workouts: PlannedWorkout[], m: WeekMileage, perKm: number): Pick<Finding, 'workoutId' | 'fixes' | 'maxMinutes' | 'maxText'> {
   const last = [...workouts].reverse().find((w) => notRace(w) && !w.finishedRunId);
   if (!last) return {};
-  const others = m.total - kmOf(last, perKm);
-  const room = [m.range?.max ?? 0, m.limit ?? 0].map((km) => km - others).find((km) => km >= MIN_EASY_KM);
+  const size = kmOf(last, perKm);
+  const rooms = [m.range?.max ?? 0, m.limit ?? 0].map((km) => km - (m.total - size)).filter((km) => km >= MIN_EASY_KM);
+  const room = rooms.find((km) => km >= size / 2) ?? rooms.at(-1);
   if (!room || CATALOG[last.type].hard) return { workoutId: last.id, fixes: ['remove'] };
   return { workoutId: last.id, fixes: ['shorten', 'remove'], maxMinutes: room * perKm, maxText: capText(last, room * perKm, perKm) };
 }
@@ -337,7 +338,7 @@ export const RULES: Rule[] = [
   {
     id: 'B2', area: 'B', tier: 'absolute', evidence: 'Limited',
     title: 'Weekly distance stays within about 30% of what you usually run',
-    why: 'Legs need weeks to get used to more distance. How big a jump is too big isn’t settled. Two small studies saw more injuries after jumps of 20 to 60%, one of them possibly by chance, and the largest study found no link with week-to-week change. So this is a wide safety line, not a target. Very small weeks get 3 km of room instead.',
+    why: 'Legs need weeks to get used to more distance. How big a jump is too big isn’t settled. Two studies saw more injuries after jumps of more than 20 to 30%, one of them possibly by chance, and the largest study found no link with week-to-week change. So this is a wide safety line, not a target. Very small weeks get 3 km of room instead.',
     source: 'Nielsen 2014; Damsted 2019; Frandsen 2025',
     check: ({ workouts, mileage: m, perKm }) => {
       if (!m?.usual || !m.limit || m.kind === 'taper' || m.total <= m.limit + SLACK_KM) return [];
