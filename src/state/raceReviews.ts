@@ -3,7 +3,7 @@
  * One shared in-memory copy so every screen sees the same list; writes to
  * AsyncStorage are batched shortly after changes.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/storage';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import type { RaceReview } from '@/domain/raceReview';

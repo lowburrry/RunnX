@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { encode } from 'uqr';
 
+import { DEMO } from '@/demo/flag';
 import * as api from '@/data/social';
 import { appLink, shareText } from '@/lib/share';
 import { useSocial } from '@/state/social';
@@ -42,6 +43,7 @@ export default function FriendsInvite() {
       {stage !== 'in' ? <SocialGate stage={stage} opensIn={prefs.opensIn} /> : (
         <Card style={{ alignItems: 'center', gap: S.md }}>
           <Txt v="body" center>Send this only to people you want to follow. If they accept, you’ll follow each other.</Txt>
+          {DEMO && <Txt v="small" color={C.inkSoft} center>This is a demo link. It can’t connect you to a real person.</Txt>}
           {!!url && <QR text={url} />}
           {!url && !loadError && <Txt v="small" color={C.muted}>Getting your link…</Txt>}
           <ErrorText>{error ?? loadError}</ErrorText>

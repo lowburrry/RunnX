@@ -12,6 +12,9 @@ import { StoreProvider, useStore } from '@/state/store';
 import { ReminderSync } from '@/ui/reminders';
 import { C, FONT_FILES } from '@/ui/theme';
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const DemoBar = process.env.EXPO_PUBLIC_DEMO === '1' ? (require('@/demo/bar') as typeof import('@/demo/bar')).DemoBar : null;
+
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Root() {
@@ -49,6 +52,7 @@ export default function Layout() {
         <StatusBar style="dark" />
         {/* Expo Router's own provider reports zero insets on web, which puts buttons under the home indicator. */}
         <SafeAreaProvider>
+          {DemoBar && <DemoBar />}
           <Root />
         </SafeAreaProvider>
       </StoreProvider>

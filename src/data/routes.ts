@@ -2,7 +2,7 @@
  * Recorded routes, kept on this device only: one small entry per run, never
  * part of the app state and never sent to the cloud.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/storage';
 
 import { altAt, clockOf, type TrackPoint } from '@/domain/runMath';
 

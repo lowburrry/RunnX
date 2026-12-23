@@ -8,9 +8,10 @@ import { AppState, Platform, Pressable, Switch, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
+import { DEMO } from '@/demo/flag';
 import { DAY_SHORT } from '@/domain/dates';
 import { timeFor } from '@/domain/habitEngine';
-import { clock, nudgeTime, QUIET_UNTIL } from '@/domain/reminders';
+import { clock, LINES, nudgeTime, QUIET_UNTIL } from '@/domain/reminders';
 import type { Goal } from '@/domain/types';
 import { sendTestPush } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
@@ -150,6 +151,8 @@ function Line({ icon, title, sub, right }: { icon: string; title: string; sub: s
   );
 }
 
+/** A line that suits any time of day, for the demo's preview. */
+const SAMPLE_NUDGE = LINES.RUN.find((l) => !l.slot)!;
 const QUIET_CHOICES = [QUIET_UNTIL, 8 * 60, 10 * 60];
 type Test = 'idle' | 'sending' | 'sent' | 'failed';
 const TEST_TEXT: Record<Test, string> = { idle: 'Send a test nudge', sending: 'Sending…', sent: 'Sent. Look for it now', failed: 'That didn’t go through. Try again' };
@@ -196,7 +199,7 @@ export function RemindersCard() {
             <NudgeInfo />
           </View>
           <Txt v="small" color={C.inkSoft}>
-            {on ? 'On for this device. Four a week at most.' : status === 'off' ? (wanted ? 'One more tap and they’re on.' : 'A friendly reminder before you run.') : status === 'checking' ? 'Checking…' : 'A friendly reminder before you run.'}
+            {on ? (DEMO ? 'Shown as on. The demo never sends any.' : 'On for this device. Four a week at most.') : status === 'off' ? (wanted ? 'One more tap and they’re on.' : 'A friendly reminder before you run.') : status === 'checking' ? 'Checking…' : 'A friendly reminder before you run.'}
           </Txt>
         </View>
         {on || status === 'off' ? (
@@ -259,7 +262,20 @@ export function RemindersCard() {
         <Line icon="time" title="Nudge times" sub={nudgeTimes(habit)} right={<Icon name="chevron-forward" size={18} color={C.muted} />} />
       </Pressable>
 
-      {on && <Button title={TEST_TEXT[test]} size="md" variant="outline" icon={test === 'sent' ? 'checkmark' : 'paper-plane'} color={test === 'sent' ? C.successDark : C.xp} disabled={test === 'sending'} onPress={sendTest} />}
+      {on && DEMO && (
+        <View style={{ gap: S.sm }}>
+          <Txt v="tiny" color={C.muted}>What a nudge looks like</Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, backgroundColor: C.bg, borderRadius: R.md, padding: S.md }}>
+            <Flame size={28} />
+            <View style={{ flex: 1 }}>
+              <Txt v="small" style={{ fontFamily: F.black }}>{SAMPLE_NUDGE.title}</Txt>
+              <Txt v="small" color={C.inkSoft}>{SAMPLE_NUDGE.body}</Txt>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {on && !DEMO && <Button title={TEST_TEXT[test]} size="md" variant="outline" icon={test === 'sent' ? 'checkmark' : 'paper-plane'} color={test === 'sent' ? C.successDark : C.xp} disabled={test === 'sending'} onPress={sendTest} />}
     </Card>
   );
 }

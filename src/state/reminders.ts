@@ -2,16 +2,20 @@
  * Reminders on this device: what the runner asked for, and whether they are
  * really on. "On" always means the server has this device and is sending.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/storage';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { DEFAULT_REMINDERS, type ReminderSettings } from '@/domain/reminders';
-import { askPermission, checkServer, connectDevice, disconnectDevice, pushAllowed, pushSupport, type PushSupport } from '@/lib/push';
+import * as push from '@/lib/push';
 import { supabase } from '@/lib/supabase';
+
+const { askPermission, checkServer, connectDevice, disconnectDevice, pushAllowed, pushSupport } =
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  process.env.EXPO_PUBLIC_DEMO === '1' ? (require('@/demo/push') as typeof import('@/demo/push')) : push;
 
 const STORAGE_KEY = 'runnx/reminders/v1';
 
-export type ReminderStatus = 'checking' | Exclude<PushSupport, 'ready'> | 'offline' | 'off' | 'on';
+export type ReminderStatus = 'checking' | Exclude<push.PushSupport, 'ready'> | 'offline' | 'off' | 'on';
 
 interface Snapshot {
   status: ReminderStatus;

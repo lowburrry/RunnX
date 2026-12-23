@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DEMO } from '@/demo/flag';
 import { createAccount, signIn, signOut, supabase } from '@/lib/supabase';
 import { deleteAccount } from '@/state/social';
 import { useStore } from '@/state/store';
@@ -18,8 +19,8 @@ import { C, F, R, S } from '@/ui/theme';
 export default function Account() {
   const { account, state, dispatch } = useStore();
   const [mode, setMode] = useState<'create' | 'signin'>(state.onboarded ? 'create' : 'signin');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(DEMO ? 'demo@example.com' : '');
+  const [password, setPassword] = useState(DEMO ? 'demo-only' : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -38,7 +39,7 @@ export default function Account() {
     try {
       if (mode === 'create') {
         const { needsConfirm } = await createAccount(email.trim(), password);
-        setNotice(needsConfirm ? 'Check your inbox to confirm your email. Your data is already saved to this account.' : 'Account created. Your data is backed up.');
+        setNotice(DEMO ? 'Your demo account is ready. No email was sent.' : needsConfirm ? 'Check your inbox to confirm your email. Your data is already saved to this account.' : 'Account created. Your data is backed up.');
       } else {
         await signIn(email.trim(), password);
         setNotice('Signed in. Loading your data…');
@@ -58,6 +59,11 @@ export default function Account() {
             <CloseButton icon="arrow-back" onPress={back} />
             <Txt v="h1">Your account</Txt>
           </View>
+          {DEMO && (
+            <Card color={C.warnTint} border={C.warnTint} style={{ marginTop: S.lg }}>
+              <Txt v="small" color={C.ink}>This is a demo of the account page. There’s no real account, nothing is backed up online and no email is sent.</Txt>
+            </Card>
+          )}
 
           {!supabase ? (
             <Card style={{ marginTop: S.xl }}>
@@ -72,7 +78,7 @@ export default function Account() {
                   <Txt v="small" color={C.inkSoft}>{account}</Txt>
                 </View>
               </View>
-              <Txt v="small" color={C.inkSoft}>Your plan, runs and progress are backed up. Sign in with the same email on a new phone to pick up where you left off.</Txt>
+              <Txt v="small" color={C.inkSoft}>{DEMO ? 'With a real account, your plan, runs and progress are backed up.' : 'Your plan, runs and progress are backed up.'} Sign in with the same email on a new phone to pick up where you left off.</Txt>
               <Button title="Sign out" icon="log-out" variant="outline" color={C.danger} onPress={async () => { await signOut(); router.replace('/onboarding'); }} />
               <Button title="Delete my account" icon="trash-outline" variant="ghost" color={C.danger} onPress={() => setDeleting(true)} />
             </Card>
@@ -91,8 +97,8 @@ export default function Account() {
                 ))}
               </View>
               <View style={{ gap: S.md, marginTop: S.lg }}>
-                <Field value={email} onChange={setEmail} placeholder="Email" keyboard="email-address" />
-                <Field value={password} onChange={setPassword} placeholder="Password (8+ characters)" secure />
+                <Field value={email} onChange={setEmail} placeholder="Email" locked={DEMO} keyboard="email-address" />
+                <Field value={password} onChange={setPassword} placeholder="Password (8+ characters)" locked={DEMO} secure />
                 {error && <Txt v="small" color={C.danger} style={{ fontFamily: F.bold }}>{error}</Txt>}
                 {notice && <Txt v="small" color={C.successDark} style={{ fontFamily: F.bold }}>{notice}</Txt>}
                 <Button title={busy ? 'One moment…' : mode === 'create' ? 'Create account' : 'Sign in'} disabled={!valid || busy} color={C.success} onPress={submit} />
@@ -120,10 +126,11 @@ export default function Account() {
   );
 }
 
-function Field({ value, onChange, placeholder, secure, keyboard }: { value: string; onChange: (v: string) => void; placeholder: string; secure?: boolean; keyboard?: 'email-address' }) {
+function Field({ value, onChange, placeholder, secure, keyboard, locked }: { locked?: boolean; value: string; onChange: (v: string) => void; placeholder: string; secure?: boolean; keyboard?: 'email-address' }) {
   return (
     <TextInput
       value={value}
+      editable={!locked}
       onChangeText={onChange}
       placeholder={placeholder}
       placeholderTextColor={C.muted}

@@ -12,18 +12,21 @@ import { AppState, Platform } from 'react-native';
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_KEY;
 
-/** Null when the env vars are missing: the app then keeps working offline only. */
+/** Null when the env vars are missing: the app then keeps working offline only. The demo build has a local stand-in. */
 export const supabase =
-  url && key
-    ? createClient(url, key, {
-        auth: {
-          storage: AsyncStorage,
-          autoRefreshToken: true,
-          persistSession: true,
-          detectSessionInUrl: false,
-        },
-      })
-    : null;
+  process.env.EXPO_PUBLIC_DEMO === '1'
+    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+      (require('@/demo/client') as typeof import('@/demo/client')).demoClient
+    : url && key
+      ? createClient(url, key, {
+          auth: {
+            storage: AsyncStorage,
+            autoRefreshToken: true,
+            persistSession: true,
+            detectSessionInUrl: false,
+          },
+        })
+      : null;
 
 // Refresh the session token only while the app is in the foreground (native only).
 if (supabase && Platform.OS !== 'web') {

@@ -2,7 +2,7 @@
  * Optional quests the runner chose to skip, kept on this device. One shared
  * in-memory copy, so every screen agrees.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/storage';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { supabase } from '@/lib/supabase';

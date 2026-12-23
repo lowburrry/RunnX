@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 
+import { DEMO } from '@/demo/flag';
 import * as api from '@/data/social';
 import type { ListedPerson, Person, ReportReason } from '@/data/social';
 import { refreshSocial, usePhotoLink, type SocialStage } from '@/state/social';
@@ -185,7 +186,7 @@ export function SafetySheet({ person, onClose, onBlocked, extra }: { person: Per
         )}
         {step === 'sent' && (
           <>
-            <Txt v="body" color={C.inkSoft}>Your report is in and {person.name} won’t know it was you. You can also block them so you don’t see each other.</Txt>
+            <Txt v="body" color={C.inkSoft}>{DEMO ? 'This is a demo, so no one was reported. In the real app, your report goes to RunnX' : 'Your report is in'} and {person.name} won’t know it was you. You can also block them so you don’t see each other.</Txt>
             <Button title="Block them too" icon="ban" variant="outline" color={C.danger} disabled={busy} onPress={block} />
             <ErrorText>{error}</ErrorText>
             <Button title="Done" color={C.success} onPress={close} />

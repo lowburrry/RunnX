@@ -3,7 +3,7 @@
  * and saves it. The run itself lives in state/liveRun.ts, so leaving this
  * screen or reloading never loses it.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';

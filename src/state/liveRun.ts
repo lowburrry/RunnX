@@ -2,7 +2,7 @@
  * The run in progress, kept outside React so it survives moving between
  * screens. It is saved every few seconds, so a crash or a reload can pick it up.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/storage';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';

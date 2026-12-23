@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { DEMO } from '@/demo/flag';
 import * as api from '@/data/social';
 import { canReadContacts, contactEmails } from '@/lib/contacts';
 import { findContacts, refreshSocial, useSocial, withPhotos } from '@/state/social';
@@ -78,7 +79,7 @@ export default function Friends() {
               </Card>
               <SectionTitle>From your contacts</SectionTitle>
               <Card style={{ gap: S.sm }}>
-                <Txt v="small" color={C.inkSoft}>Optional. RunnX checks email addresses against runners who opted in. Names, phone numbers and your address book aren’t saved.</Txt>
+                <Txt v="small" color={C.inkSoft}>{DEMO ? 'This demo uses a made-up address book, never yours. In the real app, ' : 'Optional. '}RunnX checks email addresses against runners who opted in. Names, phone numbers and your address book aren’t saved.</Txt>
                 {canReadContacts ? <Button title="Check contacts" icon="people" color={C.xp} variant="outline" disabled={action.busy} onPress={checkContacts} />
                   : <Txt v="small" color={C.muted}>This browser doesn’t let RunnX pick contacts. Search or use an invite instead.</Txt>}
                 {!!notice && <Txt v="small" color={C.muted}>{notice}</Txt>}

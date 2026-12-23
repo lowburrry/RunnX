@@ -37,7 +37,7 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 4. Plan building opens at level 3. Harder workout types follow kept weeks (tempo 1, threshold and intervals 2, VO2max and the rest 3), never XP. Experienced runners start with everything open.
 5. **Nothing is locked for good.** A runner who proves their speed gets everything at once, and anyone can open a workout type early after reading why it can wait.
 6. **Challenges are opt-in** and open to everyone from day one. A full training block only exists when there is a race or time goal behind it.
-7. The running algorithm has no name of its own: the app just says **RunnX**. Demo or simulated runs never count.
+7. The running algorithm has no name of its own: the app just says **RunnX**. Demo or simulated runs never count. The separate demo version is the only place with made-up runs.
 8. **Ideas for the week are optional.** An idea leaves the row once it is added, and comes back if that run is removed. A runner can dismiss an idea for that week only, and bring dismissed ones back. Every new week starts with its own ideas.
 
 ## Habit and rewards
@@ -62,6 +62,15 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 4. Row-level security: each runner can only read and change their own rows.
 5. Schema changes go in `supabase/migrations/`.
 6. The current app backs up a full state snapshot when available and restores older backups from the original tables. Until the snapshot migration is applied, the original tables still back up the core plan and runs.
+
+## Demo version
+
+1. The demo is a separate build: `npm run build:demo` (output in `demo-build/dist`). It sets `EXPO_PUBLIC_DEMO=1`. Every other build has demo mode off and none of the sample data in it.
+2. It opens as Alex, a made-up runner with 12 weeks of running, a half marathon block, friends and a league. Dates follow today, and Alex starts fresh each new day.
+3. Social, account and backup run against a stand-in inside the browser (`src/demo`). The demo never contacts Supabase, reads contacts, or sends an email or notification, and its screens say so.
+4. The strip at the top marks every screen as the demo. Tapping it resets the demo or starts a new runner from the welcome questions.
+5. Demo data has its own storage keys (`runnx-demo/`), apart from a real runner's data.
+6. The sample is built with the app's own rules. Change the story in `src/demo/sample.ts` and the people in `src/demo/people.ts`.
 
 ## The codebook
 
@@ -129,3 +138,4 @@ Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large stu
 | 2026-12-23 | Less text on the plan: intro, streak goal, guardrail footnote, ideas subtext and time of day are gone. |
 | 2026-12-23 | Added ideas leave the row, and ideas can be dismissed for the week they were suggested in. |
 | 2026-12-23 | Fourth draft: testers found the look slightly childish, but after a team review the original design and colours stay. Only the font (Inter) and slightly sharper corners change. |
+| 2026-12-23 | A separate demo version opens every feature, including social, with made-up people and runs. The normal app still starts empty. |

@@ -3,7 +3,7 @@
  * they work before there is an account; everything about other runners comes
  * from the server and is never made up.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/storage';
 import { digestStringAsync, CryptoDigestAlgorithm } from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';

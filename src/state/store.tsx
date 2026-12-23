@@ -2,7 +2,7 @@
  * App state: one reducer over the core building blocks, saved on the device
  * and synced to Supabase (see ./cloud.ts). Screens only use the hooks.
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/lib/storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 
@@ -59,7 +59,7 @@ export interface RunResult {
   streak: number;
 }
 
-interface State {
+export interface State {
   version: 1;
   onboarded: boolean;
   runner: Runner;

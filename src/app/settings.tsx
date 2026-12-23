@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
+import { DEMO } from '@/demo/flag';
 import { DAY_SHORT } from '@/domain/dates';
 import { timeFor } from '@/domain/habitEngine';
 import { pickPhoto } from '@/lib/photo';
@@ -93,7 +94,7 @@ export default function Settings() {
       <SectionTitle>Your data</SectionTitle>
       <Card>
         <Row icon="person-circle" title={account ? 'Your account' : 'Account'} sub={account ?? 'Back up your runs and plan'} onPress={() => router.push('/account')} />
-        <Row icon="cloud-done" title="Cloud backup" sub={SYNC_TEXT[sync]} />
+        <Row icon="cloud-done" title="Cloud backup" sub={DEMO ? 'Demo: this shows where your backup would be. Everything stays in this browser.' : SYNC_TEXT[sync]} />
         {!account && <Button title="Start over" icon="refresh" color={C.danger} variant="outline" onPress={() => setReset(true)} />}
       </Card>
       <Sheet visible={reset} title="Start over?" onClose={() => setReset(false)}>
