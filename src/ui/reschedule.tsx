@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -30,6 +31,14 @@ export function RescheduleSheet({ workout, onClose }: { workout: PlannedWorkout 
   const [note, setNote] = useState<string | null>(null);
   const plan = state.plan;
   if (!workout || !plan) return <Sheet visible={false} onClose={onClose}>{null}</Sheet>;
+  if (workout.type === 'timetrial' && workout.date === state.goal.race?.date) {
+    return (
+      <Sheet visible onClose={onClose} title="Move your goal date">
+        <Txt v="body" color={C.inkSoft}>Change the date in your challenge to keep your countdown and training block in sync.</Txt>
+        <Button title="Edit challenge" onPress={() => { onClose(); router.push('/challenge'); }} style={{ marginTop: S.lg }} />
+      </Sheet>
+    );
+  }
 
   const monday = mondayOf(workout.date);
   const days = DAY_SHORT.map((label, d) => {
@@ -63,7 +72,15 @@ export function RescheduleSheet({ workout, onClose }: { workout: PlannedWorkout 
           const blocked = d.verdict === 'blocked';
           const off = d.past || d.current;
           return (
-            <Pressable key={d.date} style={{ flex: 1 }} disabled={off} onPress={() => pick(d)}>
+            <Pressable
+              key={d.date}
+              style={{ flex: 1 }}
+              disabled={off}
+              onPress={() => pick(d)}
+              accessibilityRole="button"
+              accessibilityLabel={`${d.label} ${Number(d.date.slice(8))}: ${d.current ? 'current day' : d.past ? 'past' : blocked ? 'not possible' : 'move here'}`}
+              accessibilityState={{ disabled: off, selected: d.current }}
+            >
               {({ pressed }) => (
                 <View
                   style={{

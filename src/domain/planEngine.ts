@@ -11,7 +11,7 @@ import { variantMinutes } from './workoutLibrary';
 import type { Goal, Phase, PhaseName, Plan, PlannedWorkout, Range, Runner, WorkoutStep, WorkoutType } from './types';
 
 /** What run sizes are based on: the runner's level and current running. */
-export type Sizing = Pick<Runner, 'experience'> & Partial<Pick<Runner, 'weeklyKm' | 'runsPerWeekNow'>>;
+export type Sizing = Pick<Runner, 'experience'> & Partial<Pick<Runner, 'weeklyKm' | 'runsPerWeekNow' | 'longestRecentKm'>>;
 
 export interface BlockInput {
   runner: Sizing;
@@ -30,7 +30,7 @@ export function sizesFor(s: Sizing, goal?: Goal): RunSizes {
     return { easy: { min: 20, max: 30, unit: 'min' }, long: { min: 30, max: 40, unit: 'min' }, weeklyKm: 0, longShare: 0 };
   }
   const runs = s.runsPerWeekNow || goal?.habit.runsPerWeek || goal?.habit.days.length || 3;
-  return runSizes(s.weeklyKm ?? DEFAULT_WEEKLY_KM[s.experience], runs);
+  return runSizes(s.weeklyKm ?? DEFAULT_WEEKLY_KM[s.experience], runs, s.longestRecentKm);
 }
 
 /** A sensible starting size for an easy run, before the runner adjusts it. */
@@ -46,28 +46,29 @@ export function defaultRange(type: WorkoutType, s: Sizing, goal?: Goal): Range {
   return rangeFor(type, sizesFor(s, goal));
 }
 
+/** Without a race the plan simply rolls on, this many weeks at a time. */
+const ROLLING_WEEKS = 8;
+/** Build, peak and taper are sized for at most this many weeks; extra time goes to base. */
+const MAX_BLOCK_WEEKS = 16;
+
 function blockLength(goal: Goal, startDate: string): number {
-  if (!goal.race) return 8;
-  const weeks = Math.ceil((daysBetween(startDate, goal.race.date) + 1) / 7);
-  return Math.min(16, Math.max(4, weeks));
+  if (!goal.race) return ROLLING_WEEKS;
+  return Math.max(1, Math.ceil((daysBetween(startDate, goal.race.date) + 1) / 7));
 }
 
 /** Splits a block into base / build / peak / taper, sized to the weeks committed. */
 export function makePhases(total: number, hasRace: boolean): Phase[] {
-  if (!hasRace) {
-    const base = Math.ceil(total / 2);
-    return [
-      { name: 'base', startWeek: 0, endWeek: base - 1 },
-      { name: 'build', startWeek: base, endWeek: total - 1 },
-    ];
-  }
-  const taper = total >= 10 ? 2 : 1;
-  const peak = Math.max(1, Math.round(total * 0.2));
-  const build = Math.max(1, Math.round(total * 0.35));
-  const base = Math.max(1, total - taper - peak - build);
+  // Phases only mean something when they lead to a race or time goal.
+  if (!hasRace) return [{ name: 'base', startWeek: 0, endWeek: total - 1 }];
+  const sized = Math.min(total, MAX_BLOCK_WEEKS);
+  const taper = sized >= 10 ? 2 : 1;
+  const peak = sized >= 3 ? Math.max(1, Math.round(sized * 0.2)) : 0;
+  const build = sized >= 4 ? Math.max(1, Math.round(sized * 0.35)) : 0;
+  const base = total - taper - peak - build;
   const phases: Phase[] = [];
   let w = 0;
   for (const [name, len] of [['base', base], ['build', build], ['peak', peak], ['taper', taper]] as [PhaseName, number][]) {
+    if (len <= 0) continue;
     phases.push({ name, startWeek: w, endWeek: w + len - 1 });
     w += len;
   }
@@ -94,13 +95,44 @@ export function createBlock({ runner, goal, startDate }: BlockInput): Plan {
       isRecovery,
     };
   });
-  let plan: Plan = { id: `plan-${startDate}`, source: 'built', startDate, phases, weeks, workouts: [] };
+  let plan: Plan = { id: `plan-${startDate}`, source: 'built', startDate, phases, weeks, workouts: [], blockStart: goal.race ? 0 : undefined };
   // The race or time trial itself is the one session RunnX places: it's the goal.
   if (goal.race) {
     const idx = Math.min(total - 1, Math.floor(daysBetween(startDate, goal.race.date) / 7));
     plan = addWorkout(plan, idx, goal.race.date, 'timetrial', defaultRange('timetrial', runner, goal), goal);
   }
   return plan;
+}
+
+/** Swaps in a new frame from the current week on. Weeks already behind the runner, and every run they planned, stay. */
+export function reframe(plan: Plan, runner: Sizing, goal: Goal, today: string): Plan {
+  const from = plan.weeks.filter((w) => addDays(w.startDate, 6) < today).length;
+  const kept = plan.weeks.slice(0, from);
+  const next = createBlock({ runner, goal, startDate: addDays(plan.startDate, from * 7) });
+  const weeks = [...kept, ...next.weeks.map((w) => ({ ...w, index: w.index + from }))];
+  // The week in progress keeps its own target, so a new goal never moves the streak's goalposts.
+  const current = plan.weeks[from];
+  if (current) weeks[from] = { ...weeks[from], targetRuns: Math.min(weeks[from].targetRuns, current.targetRuns) };
+  const before: Phase[] = plan.phases.filter((p) => p.startWeek < from).map((p) => ({ ...p, endWeek: Math.min(p.endWeek, from - 1) }));
+  const mine = plan.workouts.filter((w) => w.weekIndex < weeks.length && (w.type !== 'timetrial' || w.finishedRunId || w.weekIndex < from));
+  return {
+    ...plan,
+    weeks,
+    phases: [...before, ...next.phases.map((p) => ({ ...p, startWeek: p.startWeek + from, endWeek: p.endWeek + from }))],
+    workouts: sorted([...mine, ...next.workouts.map((w) => ({ ...w, weekIndex: w.weekIndex + from }))]),
+    blockStart: goal.race ? from : undefined,
+  };
+}
+
+/** Keeps at least a month of weeks ahead of the runner, so a plan never runs out. */
+export function extendPlan(plan: Plan, runner: Sizing, goal: Goal, today: string): Plan {
+  const racing = goal.race && goal.race.date >= today;
+  const ahead = plan.weeks.filter((w) => w.startDate > today).length;
+  if (racing || ahead >= 4 || plan.weeks.length === 0) return plan;
+  const from = plan.weeks.length;
+  const more = createBlock({ runner, goal: { ...goal, race: undefined }, startDate: addDays(plan.startDate, from * 7) });
+  const weeks = [...plan.weeks, ...more.weeks.map((w) => ({ ...w, index: w.index + from }))];
+  return extendPlan({ ...plan, weeks, phases: [...plan.phases, { name: 'base', startWeek: from, endWeek: weeks.length - 1 }] }, runner, goal, today);
 }
 
 function titleFor(type: WorkoutType, goal?: Goal): string {
@@ -122,6 +154,7 @@ export interface VariantPick {
   summary?: string;
   steps: WorkoutStep[];
   xpMultiplier: number;
+  range?: Range;
 }
 
 export function rangeOfSteps(steps: WorkoutStep[]): Range {
@@ -137,8 +170,7 @@ export function addWorkout(plan: Plan, weekIndex: number, date: string, type: Wo
     type,
     title: variant && type !== 'timetrial' ? variant.name : titleFor(type, goal),
     purpose: variant?.summary ?? CATALOG[type].purpose,
-    // A library or custom session has fixed steps, so the checked range comes from them.
-    range: variant && type !== 'timetrial' ? rangeOfSteps(variant.steps) : range,
+    range: variant && type !== 'timetrial' ? variant.range ?? rangeOfSteps(variant.steps) : range,
     steps: variant?.steps ?? buildSteps(type, range),
     syncStatus: 'local',
     variantId: variant?.id,
@@ -174,7 +206,7 @@ export function copyWeek(plan: Plan, from: number, to: number, goal?: Goal): Pla
   let next: Plan = { ...plan, workouts: plan.workouts.filter((w) => w.weekIndex !== to || w.type === 'timetrial') };
   for (const w of plan.workouts.filter((x) => x.weekIndex === from && x.type !== 'timetrial')) {
     const date = addDays(dst.startDate, daysBetween(src.startDate, w.date));
-    next = addWorkout(next, to, date, w.type, w.range, goal, w.variantId ? { id: w.variantId, name: w.title, summary: w.purpose, steps: w.steps, xpMultiplier: w.xpMultiplier ?? 1 } : undefined);
+    next = addWorkout(next, to, date, w.type, w.range, goal, w.variantId ? { id: w.variantId, name: w.title, summary: w.purpose, steps: w.steps, xpMultiplier: w.xpMultiplier ?? 1, range: w.range } : undefined);
   }
   return next;
 }

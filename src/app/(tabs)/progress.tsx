@@ -1,39 +1,28 @@
 /**
- * Progress: streak and protectors, level and XP, the beginner unlock path,
- * planned versus actual, and personal bests.
+ * Progress: streak and protectors (the calendar sits behind them), what the runner can do now,
+ * trends, personal bests and race reviews.
  */
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
-import { abilityTrend } from '@/domain/abilityEngine';
-import { UNLOCK_PATH } from '@/domain/catalog';
-import { MAX_PROTECTORS, PROTECTOR_EVERY, streakMultiplier } from '@/domain/habitEngine';
-import type { WeekStatus } from '@/domain/types';
+import { isSimulated, isTimedEffort, timedPart, toSample } from '@/domain/abilityEngine';
+import type { FastTrack } from '@/domain/compass';
+import { TREND_RUNS, amount, clock, runnerPicture, type Picture } from '@/domain/trends';
+import type { FinishedRun, Plan } from '@/domain/types';
 import { useDerived, useStore } from '@/state/store';
-import { Screen, StatusBar } from '@/ui/chrome';
-import { Flame, Ring, Shield, Stat } from '@/ui/graphics';
-import { Button, Card, Icon, Pill, ProgressBar, Rise, SectionTitle, Txt, tap } from '@/ui/kit';
+import { Screen, StatusBar, StreakCard } from '@/ui/chrome';
+import { COMPASS, CompassInfo, LeftOut } from '@/ui/compass';
+import { Stat } from '@/ui/graphics';
+import { Button, Card, Icon, Rise, SectionTitle, Txt, tap } from '@/ui/kit';
 import { C, F, R, S, shade } from '@/ui/theme';
-
-const STATUS_STYLE: Record<WeekStatus, { bg: string; icon?: string; fg: string }> = {
-  kept: { bg: C.flame, icon: 'flame', fg: '#fff' },
-  protected: { bg: C.shield, icon: 'shield-checkmark', fg: '#fff' },
-  missed: { bg: C.line, icon: 'close', fg: C.muted },
-  'in-progress': { bg: C.brandTint, icon: 'ellipsis-horizontal', fg: C.brand },
-  paused: { bg: C.shieldTint, icon: 'pause', fg: C.shield },
-  upcoming: { bg: C.bg, fg: C.lineDark },
-};
+import { TrendGrid } from '@/ui/trends';
 
 export default function Progress() {
   const { state } = useStore();
   const d = useDerived();
-  const lvl = d.level;
-  const mult = streakMultiplier(d.streak);
-  const toNextProtector = PROTECTOR_EVERY - (d.keptTotal % PROTECTOR_EVERY);
-  const past = d.results.filter((r) => r.status !== 'upcoming');
-  const longest = state.runs.reduce((m, r) => Math.max(m, r.distanceKm), 0);
+  const picture = useMemo(() => runnerPicture({ runs: state.runs, plan: state.plan, results: d.results, today: d.today }), [state.runs, state.plan, d.results, d.today]);
+  const longest = Math.round(picture.runs.reduce((m, r) => Math.max(m, r.distanceKm), 0) * 10) / 10;
 
   return (
     <Screen>
@@ -41,117 +30,17 @@ export default function Progress() {
       <Txt v="h1">Progress</Txt>
 
       <Rise delay={60} style={{ marginTop: S.lg }}>
-        <Card color={C.brandTint} border="#FFD2BD" style={{ alignItems: 'center', paddingVertical: S.xl }}>
-          <Flame size={96} lit={d.streak > 0} />
-          <Txt v="display" color={C.flameDeep} style={{ marginTop: S.sm }}>{d.streak}</Txt>
-          <Txt v="h3" color={shade(C.flameDeep, 0.1)}>week streak</Txt>
-          <Txt v="small" color={C.inkSoft} center style={{ marginTop: S.sm, maxWidth: 280 }}>
-            Weeks, not days. Rest days and planned easy weeks never break it.
-          </Txt>
-        </Card>
+        <StreakCard onPress={() => router.push('/streak')} />
       </Rise>
 
-      <Rise delay={120} style={{ marginTop: S.md }}>
-        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.lg }}>
-          <View style={{ flexDirection: 'row', gap: 4 }}>
-            {Array.from({ length: MAX_PROTECTORS }, (_, i) => (
-              <Shield key={i} size={40} filled={i < d.protectors} />
-            ))}
-          </View>
-          <View style={{ flex: 1 }}>
-            <Txt v="h3">Streak protectors</Txt>
-            <Txt v="small" color={C.inkSoft}>
-              {d.protectors >= MAX_PROTECTORS ? 'Fully stocked. A short week is covered.' : `Next one in ${toNextProtector} kept week${toNextProtector > 1 ? 's' : ''}. Earned, never bought.`}
-            </Txt>
-          </View>
-        </Card>
-      </Rise>
-
-      <SectionTitle>Every week</SectionTitle>
-      <Card>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {d.results.map((r, i) => {
-            const st = STATUS_STYLE[r.status];
-            return (
-              <Rise key={r.week.index} delay={i * 35}>
-                <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: st.bg, alignItems: 'center', justifyContent: 'center', borderBottomWidth: r.status === 'kept' || r.status === 'protected' ? 3 : 0, borderBottomColor: shade(st.bg, 0.2) }}>
-                  {st.icon ? <Icon name={st.icon} size={18} color={st.fg} /> : <Txt v="tiny" color={st.fg}>{r.week.index + 1}</Txt>}
-                </View>
-              </Rise>
-            );
-          })}
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md, marginTop: S.md }}>
-          {(['kept', 'protected', 'missed', 'in-progress'] as WeekStatus[]).map((s) => (
-            <View key={s} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: STATUS_STYLE[s].bg === C.brandTint ? C.brand : STATUS_STYLE[s].bg }} />
-              <Txt v="tiny" color={C.muted}>{s.replace('-', ' ')}</Txt>
-            </View>
-          ))}
-        </View>
-      </Card>
-
-      <Ability />
-
-      <SectionTitle right={<Pill icon="trending-up" text={`×${mult.toFixed(1)} streak bonus`} color={C.xp} tint={C.xpTint} />}>Level</SectionTitle>
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.lg }}>
-        <Ring size={110} stroke={12} value={lvl.into / lvl.span} color={C.xp} track={C.xpTint}>
-          <Txt v="tiny" color={C.muted}>LEVEL</Txt>
-          <Txt v="h1" color={C.xp} style={{ fontFamily: F.black }}>{lvl.level}</Txt>
-        </Ring>
-        <View style={{ flex: 1, gap: 6 }}>
-          <Txt v="h3">{lvl.span - lvl.into} XP to level {lvl.level + 1}</Txt>
-          <Txt v="small" color={C.inkSoft}>{state.runner.xp} XP total</Txt>
-          {d.current && (
-            <>
-              <Txt v="tiny" color={C.muted} style={{ marginTop: 4 }}>THIS WEEK · {d.current.xp} OF {d.current.xpCap} XP</Txt>
-              <ProgressBar value={d.current.xp / Math.max(1, d.current.xpCap)} color={C.xp} height={10} />
-              <Txt v="tiny" color={C.muted}>Capped at your planned week. Running extra earns nothing more.</Txt>
-            </>
-          )}
-        </View>
-      </Card>
-
-      {state.runner.mode === 'beginner' ? (
-        <>
-          <SectionTitle>Your path</SectionTitle>
-          <UnlockPath stage={d.stage} level={lvl.level} kept={d.keptTotal} />
-        </>
-      ) : (
-        <Card color={C.successTint} border="#BBF0CF" style={{ marginTop: S.lg, flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
-          <Icon name="lock-open" size={26} color={C.successDark} />
-          <Txt v="small" color={C.successDark} style={{ flex: 1, fontFamily: F.bold }}>Every workout type is unlocked for you. Your level is pure bragging rights.</Txt>
-        </Card>
-      )}
-
-      <SectionTitle>Planned vs done</SectionTitle>
-      <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 120, gap: 10 }}>
-          {past.map((r) => {
-            const max = Math.max(...past.map((x) => Math.max(x.planned, x.done)), 1);
-            return (
-              <View key={r.week.index} style={{ flex: 1, alignItems: 'center' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 100 }}>
-                  <View style={{ width: 10, height: (r.planned / max) * 100, borderRadius: 4, backgroundColor: C.line }} />
-                  <View style={{ width: 10, height: (r.done / max) * 100, borderRadius: 4, backgroundColor: r.done >= r.week.targetRuns ? C.flame : C.brand + '88' }} />
-                </View>
-                <Txt v="tiny" color={C.muted} style={{ marginTop: 4 }}>W{r.week.index + 1}</Txt>
-              </View>
-            );
-          })}
-        </View>
-        <View style={{ flexDirection: 'row', gap: S.lg, marginTop: S.sm }}>
-          <Legend color={C.line} text="Planned runs" />
-          <Legend color={C.flame} text="Runs done" />
-        </View>
-      </Card>
+      <Ability picture={picture} track={d.compass.track} />
 
       <SectionTitle>Personal bests</SectionTitle>
       <Card style={{ flexDirection: 'row' }}>
         <Stat value={`${longest || '–'}`} label="LONGEST KM" color="#3B82F6" />
-        <Stat value={`${state.runs.length}`} label="RUNS" color={C.flame} />
+        <Stat value={`${picture.count}`} label="RUNS" color={C.flame} />
       </Card>
-      <PersonalBests />
+      <PersonalBests runs={picture.runs} plan={state.plan} />
 
       <SectionTitle>Race reviews</SectionTitle>
       <Card color={C.night} border={C.nightSoft} onPress={() => router.push('/race-review')} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
@@ -166,52 +55,113 @@ export default function Progress() {
   );
 }
 
-const clock = (sec: number) => {
-  const s = Math.round(sec);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
-};
-const pace = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
-
-/** How your running ability has changed, recalibrated from every run. */
-function Ability() {
-  const { state } = useStore();
-  const p = state.profile;
-  if (!p) return null;
-  const t = abilityTrend(p);
-  const hist = p.history.slice(-12);
-  const maxCtl = Math.max(1, ...hist.map((h) => h.ctl));
+/** What the runner can do now, in plain words, then how it is changing. */
+function Ability({ picture, track }: { picture: Picture; track?: FastTrack }) {
+  const { state, dispatch } = useStore();
+  const explored = () => dispatch({ type: 'completeQuest', id: 'ability' });
   return (
     <>
-      <SectionTitle>Your running ability</SectionTitle>
-      <Card style={{ gap: S.md }}>
-        <Txt v="h3">{t.headline}</Txt>
-        <View style={{ flexDirection: 'row' }}>
-          <Stat value={t.predicted5kSec ? clock(t.predicted5kSec) : '–'} label="5K NOW" color={C.flame} />
-          <Stat value={t.predicted10kSec ? clock(t.predicted10kSec) : '–'} label="10K NOW" color="#3B82F6" />
-          <Stat value={`${Math.round(p.weeklyKmBaseline)}`} label="KM / WEEK" color={C.success} />
-        </View>
-        <View>
-          <Txt v="tiny" color={C.muted} style={{ marginBottom: 6 }}>FITNESS, WEEK BY WEEK</Txt>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 64 }}>
-            {hist.map((h, i) => (
-              <View key={h.date + i} style={{ flex: 1, height: Math.max(4, (h.ctl / maxCtl) * 64), borderRadius: 4, backgroundColor: i === hist.length - 1 ? C.xp : C.xp + '55' }} />
-            ))}
+      <SectionTitle right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt v="label" color={COMPASS.color} style={{ textTransform: 'none', fontSize: 12, letterSpacing: 0 }}>CompassX</Txt><CompassInfo /></View>}>What you can do now</SectionTitle>
+      <Now picture={picture} simulated={state.runs.length > 0 && state.runs.every(isSimulated)} next={nextStep(picture, track)} />
+      <SectionTitle>Your trends</SectionTitle>
+      <TrendGrid picture={picture} onOpen={explored} />
+    </>
+  );
+}
+
+function sentence(p: Picture): string {
+  const l = p.longest;
+  if (!l) return 'Your first run starts the picture';
+  const far = amount(l.value, p.unit);
+  if (p.away) return `Welcome back. You were running ${far} before your break`;
+  if (p.count < TREND_RUNS) return `Your longest run so far is ${far}`;
+  if (l.walked) return `You can keep moving for ${far}`;
+  return `You can run ${far}${l.nonstop ? ' without stopping' : ' in one go'}`;
+}
+
+interface Next {
+  text: string;
+  link?: { label: string; href: '/level' | '/today' };
+}
+
+/** One helpful thing to do next, offered rather than ordered. */
+function nextStep(p: Picture, track?: FastTrack): Next {
+  if (p.count === 0) return { text: 'Go for any easy run. Ten minutes is plenty.', link: { label: 'Go to today', href: '/today' } };
+  if (p.away) return { text: p.back ? 'Keep it short and easy for a week or two. Fitness comes back faster than it took to build.' : 'Start with about half of what you used to run, nice and easy.' };
+  if (p.runs.slice(-3).some((r) => !r.effort) && !p.easyPace) return { text: 'Rate how your next runs feel. Two easy ones show your easy pace.' };
+  if (p.count < TREND_RUNS) return { text: `${TREND_RUNS - p.count} more run${TREND_RUNS - p.count === 1 ? '' : 's'} and your trends start to show.` };
+  if (track && !track.best && track.steps[1].done) return { text: 'Your easy runs look solid. If you’re curious, a timed 3 km shows how quick you are.', link: { label: 'See the fast track', href: '/level' } };
+  if (p.fiveK?.sharpen) return { text: 'A timed 3 km would sharpen your 5K estimate, whenever you fancy one.' };
+  return { text: 'Keep most runs easy enough to chat. That’s where the next step comes from.' };
+}
+
+function Now({ picture: p, simulated, next }: { picture: Picture; simulated: boolean; next: Next }) {
+  const [open, setOpen] = useState(false);
+  const pace = p.easyPace && `${clock(p.easyPace.min)} to ${clock(p.easyPace.max)} per km`;
+  return (
+    <Rise delay={100}>
+      <Card color={COMPASS.tint} border={COMPASS.border} style={{ gap: S.lg }}>
+        <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
+          <View style={{ width: 52, height: 52, borderRadius: 17, backgroundColor: COMPASS.color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 4, borderBottomColor: shade(COMPASS.color, 0.25) }}>
+            <Icon name={p.away ? 'hand-right' : p.count ? 'compass' : 'footsteps'} size={28} color="#fff" />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt v="h2" style={{ fontSize: 20, lineHeight: 26 }}>{sentence(p)}.</Txt>
+            {p.before && <Txt v="small" color={C.inkSoft}>{p.before.when} it was {amount(p.before.value, p.unit)}.</Txt>}
           </View>
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {t.vdotChange !== null && <Pill icon={t.vdotChange >= 0 ? 'trending-up' : 'trending-down'} text={`Fitness score ${t.vdotChange >= 0 ? '+' : ''}${t.vdotChange}`} color={C.xp} tint={C.xpTint} />}
-          {t.fitnessChangePct !== null && <Pill text={`Training load ${t.fitnessChangePct >= 0 ? '+' : ''}${t.fitnessChangePct}%`} color={C.success} tint={C.successTint} />}
-          <Pill icon="leaf" text={`Easy pace ${pace(p.easyPaceSecPerKm.min)}–${pace(p.easyPaceSecPerKm.max)} /km`} color={C.successDark} tint={C.successTint} />
-          {p.cadenceAvg && <Pill icon="footsteps" text={`${p.cadenceAvg} steps/min`} color={C.inkSoft} tint={C.line} />}
+
+        {p.count === 0 && (
+          <Txt v="small" color={C.inkSoft}>
+            {simulated ? 'The runs you have so far were simulated, so they don’t count here. ' : ''}CompassX learns only from real runs, so there’s nothing to show yet. Soon you’ll see your longest run, your easy pace and how both change.
+          </Txt>
+        )}
+
+        {p.count > 0 && p.count < TREND_RUNS && (
+          <View style={{ gap: 6 }}>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {Array.from({ length: TREND_RUNS }, (_, i) => <View key={i} style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: i < p.count ? COMPASS.color : '#fff' }} />)}
+            </View>
+            <Txt v="tiny" color={C.inkSoft} style={{ fontSize: 12 }}>{p.count} of {TREND_RUNS} runs until your trends</Txt>
+          </View>
+        )}
+
+        {p.count > 0 && (
+          <Fact icon="leaf" color={C.successDark} label={p.away ? 'Easy pace before your break' : 'Your easy pace'} value={pace ?? (p.unit === 'min' ? 'Add a distance to two easy runs to see it' : 'Rate two runs as easy to see it')} dim={!pace} />
+        )}
+
+        {p.fiveK && (
+          <Pressable accessibilityRole="button" accessibilityLabel="5K estimate" accessibilityState={{ expanded: open }} onPress={() => { tap(); setOpen(!open); }}>
+            <Fact icon="stopwatch" color="#3B82F6" label="5K estimate" value={open ? `${clock(p.fiveK.low)} to ${clock(p.fiveK.high)}` : 'Tap to see a range'} dim={!open} right={open ? 'chevron-up' : 'chevron-down'} />
+            {open && <Txt v="small" color={C.inkSoft} style={{ marginTop: S.sm }}>{[p.fiveK.basis, p.fiveK.sharpen, p.fiveK.caution].filter(Boolean).join(' ')}</Txt>}
+          </Pressable>
+        )}
+
+        <View style={{ backgroundColor: '#fff', borderRadius: R.md, padding: S.md, gap: 4 }}>
+          <Txt v="label" color={COMPASS.color}>Next, if you like</Txt>
+          <Txt v="small" color={C.inkSoft}>{next.text}</Txt>
+          {next.link && (
+            <Pressable hitSlop={8} accessibilityRole="link" onPress={() => { tap(); router.push(next.link!.href); }}>
+              <Txt v="small" color={COMPASS.color} style={{ fontFamily: F.heavy, marginTop: 2 }}>{next.link.label} ›</Txt>
+            </Pressable>
+          )}
         </View>
-        <Txt v="tiny" color={C.muted}>
-          RunnX learns from your heart rate, pace, cadence and effort ratings, and adjusts your run sizes and paces as you improve. It moves up slowly and eases off quickly after a break. Confidence: {p.vdotConfidence}.
-        </Txt>
+        {p.leftOut > 0 && <LeftOut n={p.leftOut} />}
       </Card>
-    </>
+    </Rise>
+  );
+}
+
+function Fact({ icon, color, label, value, dim, right }: { icon: string; color: string; label: string; value: string; dim?: boolean; right?: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+      <Icon name={icon} size={22} color={color} />
+      <View style={{ flex: 1 }}>
+        <Txt v="tiny" color={C.inkSoft} style={{ fontSize: 12 }}>{label}</Txt>
+        <Txt v="h3" color={dim ? C.inkSoft : C.ink} style={dim && { fontSize: 14, fontFamily: F.bold }}>{value}</Txt>
+      </View>
+      {right && <Icon name={right} size={18} color={C.inkSoft} />}
+    </View>
   );
 }
 
@@ -223,13 +173,17 @@ const STANDARD_PRS = [
   { km: 42.195, label: 'Marathon' },
 ];
 
-/** Best time for each distance: runs within a few percent of it, scaled to the exact distance. */
-function PersonalBests() {
+/** Best time for each distance: runs, or the hard part of a timed effort, within a few percent of it and scaled to the exact distance. */
+function PersonalBests({ runs, plan }: { runs: FinishedRun[]; plan: Plan | null }) {
   const { state, dispatch } = useStore();
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
+  const efforts = useMemo(() => runs.flatMap((r) => {
+    const sample = toSample(r, plan?.workouts.find((w) => w.id === r.plannedWorkoutId)?.type);
+    return isTimedEffort(sample) ? [r, timedPart(sample)] : [r];
+  }), [runs, plan]);
   const best = (km: number) => {
-    const fits = state.runs.filter((r) => r.distanceKm >= km * 0.99 && r.distanceKm <= km * 1.08 && r.durationMin > 0);
+    const fits = efforts.filter((r) => r.distanceKm >= km * 0.99 && r.distanceKm <= km * 1.08 && r.durationMin > 0);
     if (!fits.length) return null;
     return Math.min(...fits.map((r) => r.durationMin * 60 * (km / r.distanceKm)));
   };
@@ -265,57 +219,5 @@ function PersonalBests() {
         <Button title="Track another distance" icon="add" variant="ghost" color={C.xp} onPress={() => setAdding(true)} />
       )}
     </Card>
-  );
-}
-
-function Legend({ color, text }: { color: string; text: string }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: color }} />
-      <Txt v="tiny" color={C.muted}>{text}</Txt>
-    </View>
-  );
-}
-
-/** Duolingo-style winding path of training unlocks. */
-function UnlockPath({ stage, level, kept }: { stage: number; level: number; kept: number }) {
-  const offsets = [0, 60, 90, 60, 0, -60];
-  return (
-    <View style={{ alignItems: 'center', paddingVertical: S.md }}>
-      {UNLOCK_PATH.map((s, i) => {
-        const unlocked = s.stage <= stage;
-        const next = s.stage === stage + 1;
-        return (
-          <Rise key={s.stage} delay={i * 90} style={{ alignItems: 'center', transform: [{ translateX: offsets[i] }], marginBottom: S.lg }}>
-            <PathNode icon={unlocked ? s.icon : 'lock-closed'} unlocked={unlocked} pulse={next} />
-            <Txt v="h3" center style={{ marginTop: 6, fontSize: 15 }} color={unlocked ? C.ink : C.muted}>{s.title}</Txt>
-            <Txt v="tiny" center color={C.muted}>
-              {unlocked ? (s.stage === stage ? 'Where you are' : 'Unlocked') : `Level ${s.level} · ${s.keptWeeks} kept weeks`}
-            </Txt>
-            {next && (
-              <View style={{ marginTop: 6, width: 160, gap: 4 }}>
-                <ProgressBar value={Math.min(1, level / s.level) * 0.5 + Math.min(1, kept / s.keptWeeks) * 0.5} color={C.success} height={8} />
-                <Txt v="tiny" center color={C.successDark}>{s.line}</Txt>
-              </View>
-            )}
-          </Rise>
-        );
-      })}
-      <Txt v="small" color={C.muted} center style={{ maxWidth: 300 }}>Moving faster than expected? You can take a test run to unlock early.</Txt>
-    </View>
-  );
-}
-
-function PathNode({ icon, unlocked, pulse }: { icon: string; unlocked: boolean; pulse: boolean }) {
-  const s = useSharedValue(1);
-  useEffect(() => {
-    if (pulse) s.value = withRepeat(withSequence(withTiming(1.08, { duration: 700 }), withTiming(1, { duration: 700 })), -1);
-  }, [pulse, s]);
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
-  const color = unlocked ? C.success : pulse ? '#BBF0CF' : C.line;
-  return (
-    <Animated.View style={[{ width: 72, height: 66, borderRadius: R.pill, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 7, borderBottomColor: shade(color, 0.2) }, anim]}>
-      <Icon name={icon} size={30} color={unlocked ? '#fff' : pulse ? C.successDark : C.muted} />
-    </Animated.View>
   );
 }

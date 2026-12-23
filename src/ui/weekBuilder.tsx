@@ -10,17 +10,110 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { CATALOG, REST_COLOR, formatRange } from '@/domain/catalog';
 import { DAY_LONG, DAY_SHORT, addDays, weekday } from '@/domain/dates';
-import { checkWeek, judgeChange, safeRange, typesFor, weekStatus, type CheckInput, type Finding, type Fix, type Tier } from '@/domain/guardrails';
-import { addWorkout, defaultRange, rangeOfSteps, type Sizing, type VariantPick } from '@/domain/planEngine';
-import type { PlannedWorkout, Range, WorkoutType } from '@/domain/types';
-import { LOAD_LABELS, variantsFor, type WorkoutVariant } from '@/domain/workoutLibrary';
+import { checkWeek, safeRange, typesFor, weekStatus, type CheckInput, type Finding, type Fix, type Tier } from '@/domain/guardrails';
+import { timeFor } from '@/domain/habitEngine';
+import { defaultRange, type Sizing, type VariantPick } from '@/domain/planEngine';
+import type { Goal, PlannedWorkout, Range, TimeSlot, WorkoutType } from '@/domain/types';
+import { LOAD_LABELS, variantsFor } from '@/domain/workoutLibrary';
+import { isRangeRun, judgeOnDay, longestAllowed, ofOwn, ofVariant, pickOf, rootId, standardSession, type Session } from '@/domain/workoutTweaks';
 
 import { Sheet } from './chrome';
 import { TypeBadge } from './graphics';
 import { Button, Card, Icon, Pill, Rise, Txt, tap } from './kit';
-import { ChoiceRow, VERDICT, VERDICT_RANK } from './reschedule';
+import { ChoiceRow, VERDICT_RANK } from './reschedule';
 import { RuleSheet, TIER_STYLE } from './ruleInfo';
 import { C, F, R, S } from './theme';
+import { VerdictNote, WorkoutEditor, timeText } from './workoutEditor';
+
+export const SLOTS: { id: TimeSlot; label: string; at: string; icon: string }[] = [
+  { id: 'morning', label: 'Morning', at: '7am', icon: 'partly-sunny' },
+  { id: 'lunch', label: 'Lunch', at: '12pm', icon: 'sunny' },
+  { id: 'evening', label: 'After work', at: '6pm', icon: 'moon' },
+];
+export const slotOf = (id: TimeSlot) => SLOTS.find((s) => s.id === id) ?? SLOTS[2];
+
+const MAX_DAYS = 6;
+
+/** Run days, each with its own time slot: set one time for all, then change any single day. */
+export function DaySlotPicker({ habit, onChange }: { habit: Goal['habit']; onChange: (patch: Partial<Pick<Goal['habit'], 'days' | 'time' | 'times'>>) => void }) {
+  const days = [...habit.days].sort((x, y) => x - y);
+  const full = days.length >= MAX_DAYS;
+  const shared = days.every((d) => timeFor(habit, d) === timeFor(habit, days[0])) ? timeFor(habit, days[0]) : null;
+
+  const toggle = (d: number) => {
+    if (days.includes(d)) {
+      tap();
+      onChange({ days: days.filter((x) => x !== d), times: Object.fromEntries(Object.entries(habit.times ?? {}).filter(([k]) => Number(k) !== d)) });
+    } else if (full) tap('error');
+    else {
+      tap();
+      onChange({ days: [...days, d].sort((x, y) => x - y) });
+    }
+  };
+
+  return (
+    <View>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {DAY_SHORT.map((label, d) => {
+          const on = days.includes(d);
+          return (
+            <Pressable key={label} style={{ flex: 1 }} onPress={() => toggle(d)} accessibilityRole="checkbox" accessibilityLabel={DAY_LONG[d]} accessibilityState={{ checked: on, disabled: full && !on }}>
+              <View style={{ height: 50, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.brand : '#fff', borderColor: on ? C.brandDark : C.line, opacity: full && !on ? 0.5 : 1 }}>
+                <Txt v="h3" color={on ? '#fff' : C.inkSoft} style={{ fontSize: 14 }}>{label}</Txt>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      {full && <Txt v="small" color={C.muted} style={{ marginTop: S.sm }}>Six is the most. Keep one day for rest.</Txt>}
+
+      {days.length > 0 && (
+        <Rise style={{ marginTop: S.xl }}>
+          <Txt v="label" color={C.muted} style={{ marginBottom: S.sm }}>{days.length > 1 ? 'When? Same time for all' : 'When?'}</Txt>
+          <View style={{ flexDirection: 'row', gap: S.sm }}>
+            {SLOTS.map((s) => {
+              const on = shared === s.id;
+              return (
+                <Pressable key={s.id} style={{ flex: 1 }} onPress={() => { tap(); onChange({ time: s.id, times: {} }); }} accessibilityRole="radio" accessibilityLabel={days.length > 1 ? `${s.label} for all days` : s.label} accessibilityState={{ checked: on }}>
+                  <View style={{ alignItems: 'center', gap: 2, paddingVertical: S.md, borderRadius: R.md, borderWidth: 2, borderBottomWidth: 4, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.brandTint : '#fff' }}>
+                    <Icon name={s.icon} size={22} color={on ? C.brand : C.muted} />
+                    <Txt v="h3" color={on ? C.brandDark : C.ink} style={{ fontSize: 15 }}>{s.label}</Txt>
+                    <Txt v="tiny" color={C.muted}>{s.at}</Txt>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Rise>
+      )}
+
+      {days.length > 1 && (
+        <Rise delay={60} style={{ marginTop: S.xl }}>
+          <Txt v="label" color={C.muted} style={{ marginBottom: S.sm }}>Or change one day</Txt>
+          <View style={{ gap: S.sm }}>
+            {days.map((d) => (
+              <View key={d} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+                <Txt v="h3" style={{ width: 40, fontSize: 15 }}>{DAY_SHORT[d]}</Txt>
+                <View style={{ flex: 1, flexDirection: 'row', backgroundColor: C.line, borderRadius: R.md, padding: 4 }}>
+                  {SLOTS.map((s) => {
+                    const on = timeFor(habit, d) === s.id;
+                    return (
+                      <Pressable key={s.id} style={{ flex: 1 }} onPress={() => { tap(); onChange({ times: { ...habit.times, [d]: s.id } }); }} accessibilityRole="radio" accessibilityLabel={`${DAY_LONG[d]}: ${s.label}`} accessibilityState={{ checked: on }}>
+                        <View style={{ paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: on ? '#fff' : 'transparent' }}>
+                          <Txt v="small" color={on ? C.brand : C.inkSoft} style={{ fontFamily: on ? F.black : F.bold }}>{s.label}</Txt>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+          </View>
+        </Rise>
+      )}
+    </View>
+  );
+}
 
 export interface WeekBuilderProps {
   input: CheckInput;
@@ -47,6 +140,9 @@ export function WeekBuilder(p: WeekBuilderProps) {
   const week = plan.weeks[p.weekIndex];
   const workouts = plan.workouts.filter((w) => w.weekIndex === p.weekIndex);
   const findings = checkWeek(p.input, p.weekIndex);
+  const habit = p.input.goal.habit;
+  const weekOver = addDays(week.startDate, 6) < p.today;
+  const anyDay = !p.preferredDays?.length;
 
   return (
     <View>
@@ -56,30 +152,33 @@ export function WeekBuilder(p: WeekBuilderProps) {
           const ws = workouts.filter((w) => w.date === date);
           const past = date < p.today;
           const preferred = p.preferredDays?.includes(i);
+          const slot = habit.days.includes(i) ? slotOf(timeFor(habit, i)).label : undefined;
           return (
             <Rise key={`${p.weekIndex}-${i}`} delay={i * 30}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-                <View style={{ width: 42, alignItems: 'center' }}>
+                <View style={{ width: 42, alignItems: 'center', opacity: past ? 0.5 : 1 }}>
                   <Txt v="label" color={date === p.today ? C.brand : C.muted}>{day}</Txt>
                   <Txt v="h3" color={date === p.today ? C.brand : C.ink}>{Number(date.slice(8))}</Txt>
                 </View>
                 <View style={{ flex: 1, gap: S.sm }}>
                   {ws.map((w) => (
-                    <BuiltRun key={w.id} w={w} past={past} flagged={findings.some((f) => f.workoutId === w.id)} openable={p.openable} onRemove={p.onRemove} onMove={p.onMove} />
+                    <BuiltRun key={w.id} w={w} slot={slot} past={past} flagged={findings.some((f) => f.workoutId === w.id)} openable={p.openable} fixed={w.type === 'timetrial' && w.date === p.input.goal.race?.date} onRemove={p.onRemove} onMove={p.onMove} />
                   ))}
                   {!past && ws.length === 0 && (
                     <Pressable onPress={() => { tap(); setAdding(date); }}>
                       {({ pressed }) => (
                         <View style={{ height: 52, borderRadius: R.md, borderWidth: 2, borderStyle: 'dashed', borderColor: pressed ? C.brand : preferred ? '#FFC2A6' : C.line, backgroundColor: pressed ? C.brandTint : 'transparent', flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.md, gap: S.sm }}>
                           <Icon name="add-circle" size={22} color={preferred ? C.brand : C.lineDark} />
-                          <Txt v="small" color={preferred ? C.brand : REST_COLOR} style={{ fontFamily: F.bold }}>{preferred ? 'Add a run' : 'Rest · tap to add a run'}</Txt>
+                          <Txt v="small" color={preferred ? C.brand : REST_COLOR} style={{ fontFamily: F.bold }}>{preferred || anyDay ? 'Add a run' : 'Rest · tap to add a run'}</Txt>
+                          {slot && <SlotTag label={slot} />}
                         </View>
                       )}
                     </Pressable>
                   )}
                   {past && ws.length === 0 && (
-                    <View style={{ height: 44, justifyContent: 'center', paddingHorizontal: S.md }}>
-                      <Txt v="small" color={REST_COLOR}>Rest</Txt>
+                    <View accessibilityState={{ disabled: true }} style={{ height: 44, borderRadius: R.md, backgroundColor: weekOver ? 'transparent' : C.line, opacity: weekOver ? 1 : 0.6, flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingHorizontal: S.md }}>
+                      {!weekOver && <Icon name="lock-closed" size={15} color={C.inkSoft} />}
+                      <Txt v="small" color={weekOver ? REST_COLOR : C.inkSoft}>{weekOver ? 'Rest' : 'Already past'}</Txt>
                     </View>
                   )}
                 </View>
@@ -96,7 +195,17 @@ export function WeekBuilder(p: WeekBuilderProps) {
   );
 }
 
-function BuiltRun({ w, past, flagged, openable, onRemove, onMove }: { w: PlannedWorkout; past: boolean; flagged: boolean; openable?: boolean; onRemove?: (w: PlannedWorkout) => void; onMove?: (w: PlannedWorkout) => void }) {
+function SlotTag({ label }: { label: string }) {
+  return (
+    <View style={{ marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      <Icon name="time-outline" size={13} color={C.muted} />
+      <Txt v="tiny" color={C.muted}>{label}</Txt>
+    </View>
+  );
+}
+
+/** `fixed` is the race itself, which moves with the goal instead. */
+function BuiltRun({ w, slot, past, flagged, openable, fixed, onRemove, onMove }: { w: PlannedWorkout; slot?: string; past: boolean; flagged: boolean; openable?: boolean; fixed: boolean; onRemove?: (w: PlannedWorkout) => void; onMove?: (w: PlannedWorkout) => void }) {
   const done = !!w.finishedRunId;
   return (
     <Card
@@ -109,6 +218,7 @@ function BuiltRun({ w, past, flagged, openable, onRemove, onMove }: { w: Planned
         <Txt v="h3" style={{ fontSize: 15 }}>{w.title}</Txt>
         <Txt v="tiny" color={C.muted}>
           {formatRange(w.range)}
+          {slot && !done ? ` · ${slot}` : ''}
           {w.movedFrom ? ' · moved' : ''}
         </Txt>
       </View>
@@ -120,12 +230,12 @@ function BuiltRun({ w, past, flagged, openable, onRemove, onMove }: { w: Planned
       ) : (
         <View style={{ flexDirection: 'row', gap: S.md }}>
           {w.syncStatus === 'sent' && <Icon name="watch" size={16} color={C.muted} />}
-          {onMove && w.type !== 'timetrial' && (
+          {onMove && !fixed && (
             <Pressable hitSlop={8} onPress={() => { tap(); onMove(w); }} accessibilityLabel="Move to another day">
               <Icon name="calendar-outline" size={21} color={C.xp} />
             </Pressable>
           )}
-          {onRemove && w.type !== 'timetrial' && (
+          {onRemove && !fixed && (
             <Pressable hitSlop={8} onPress={() => { tap(); onRemove(w); }} accessibilityLabel="Remove">
               <Icon name="trash-outline" size={20} color={C.muted} />
             </Pressable>
@@ -207,13 +317,14 @@ export function Guardrails({ findings, empty, onFix }: { findings: Finding[]; em
   );
 }
 
-const toPick = (v: WorkoutVariant | (VariantPick & { type: WorkoutType })): VariantPick => ({ id: v.id, name: v.name, summary: v.summary, steps: v.steps, xpMultiplier: v.xpMultiplier });
-
 /** Adding a run: pick the kind, then the session and how far, all checked live. */
 function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => void }) {
   const [type, setType] = useState<WorkoutType | null>(null);
-  const [variantId, setVariantId] = useState<string | null>(null);
   const [range, setRange] = useState<Range | null>(null);
+  /** A library, own or tweaked session; null is the standard one. */
+  const [chosen, setChosen] = useState<Session | null>(null);
+  const [mineNow, setMineNow] = useState<Session | null>(null);
+  const [editing, setEditing] = useState(false);
   const goal = p.input.goal;
   const date = p.date;
   const options = useMemo(() => {
@@ -221,8 +332,7 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
     return typesFor(p.stage, p.sizing.experience)
       .map((t) => {
         const r = safeRange(p.input, p.weekIndex, date, defaultRange(t, p.sizing, goal));
-        const after = addWorkout(p.input.plan, p.weekIndex, date, t, r, goal);
-        return { t, range: r, ...judgeChange(p.input, after, p.weekIndex) };
+        return { t, range: r, ...judgeOnDay(p.input, p.weekIndex, date, standardSession(t, r)) };
       })
       .sort((a, b) => VERDICT_RANK[a.verdict] - VERDICT_RANK[b.verdict]);
   }, [date, p.stage, p.sizing, p.input, p.weekIndex, goal]);
@@ -238,10 +348,10 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
             <ChoiceRow
               key={o.t}
               label={`${CATALOG[o.t].label} · ${formatRange(o.range)}`}
-              reason={o.reason || (CATALOG[o.t].optional ?? CATALOG[o.t].purpose)}
+              reason={o.reason || CATALOG[o.t].purpose}
               verdict={o.verdict}
               leading={<TypeBadge type={o.t} size={36} />}
-              onPress={() => { tap(); setType(o.t); setRange(o.range); setVariantId(null); }}
+              onPress={() => { tap(); setType(o.t); setRange(o.range); }}
             />
           ))}
         </ScrollView>
@@ -250,23 +360,42 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
   }
 
   const library = variantsFor(type);
-  const mine = (p.custom ?? []).filter((c) => c.type === type);
-  const variant = library.find((v) => v.id === variantId) ?? mine.find((v) => v.id === variantId);
-  const after = addWorkout(p.input.plan, p.weekIndex, date, type, range, goal, variant ? toPick(variant) : undefined);
-  const judged = judgeChange(p.input, after, p.weekIndex);
-  const v = VERDICT[judged.verdict];
-
-  const chooseVariant = (id: string | null) => {
-    tap();
-    setVariantId(id);
-  };
-
+  const mine = (p.custom ?? []).filter((c) => c.type === type).map(ofOwn);
+  const session = chosen ?? standardSession(type, range);
+  const judge = (s: Session) => judgeOnDay(p.input, p.weekIndex, date, s);
+  const judged = judge(session);
+  const byRange = isRangeRun(type, session.steps);
   const groups = ([1, 2, 3, 4, 5] as const).map((load) => ({ load, items: library.filter((x) => x.load === load) })).filter((g) => g.items.length > 0);
+  const choose = (s: Session | null) => { tap(); setChosen(s); };
+
+  if (editing) {
+    const root = rootId(session.variantId);
+    const original = [...library.map(ofVariant), ...mine].find((x) => x.variantId === root) ?? standardSession(type, range);
+    return (
+      <Sheet visible onClose={p.onClose}>
+        <WorkoutEditor
+          session={session}
+          original={original}
+          judge={judge}
+          maxMinutes={longestAllowed(p.input, p.weekIndex, date)}
+          canKeep={p.openable}
+          saveLabel="Use this version"
+          onBack={() => setEditing(false)}
+          onSave={(s) => {
+            const changed = s !== original;
+            setChosen(changed || s.variantId ? s : null);
+            setMineNow(changed ? s : null);
+            setEditing(false);
+          }}
+        />
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet visible onClose={p.onClose}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, marginBottom: S.md }}>
-        <Pressable hitSlop={10} onPress={() => { tap(); setType(null); setRange(null); }}>
+        <Pressable hitSlop={10} onPress={() => { tap(); setType(null); setRange(null); setChosen(null); setMineNow(null); }} accessibilityRole="button" accessibilityLabel="Back">
           <Icon name="arrow-back" size={24} color={C.muted} />
         </Pressable>
         <TypeBadge type={type} size={34} />
@@ -275,38 +404,28 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
           <Txt v="tiny" color={C.muted}>{DAY_LONG[dayIdx]}</Txt>
         </View>
       </View>
-      <ScrollView style={{ maxHeight: 440 }} contentContainerStyle={{ gap: S.md }}>
-        {CATALOG[type].optional && (
-          <View style={{ flexDirection: 'row', gap: S.sm, backgroundColor: C.warnTint, borderRadius: R.md, padding: S.md }}>
-            <Icon name="bulb" size={18} color="#B45309" />
-            <Txt v="small" color="#92400E" style={{ flex: 1 }}>{CATALOG[type].optional}</Txt>
-          </View>
-        )}
-
+      <ScrollView style={{ maxHeight: 400 }} contentContainerStyle={{ gap: S.md }}>
         <View>
-          <Txt v="label" color={C.muted} style={{ marginBottom: S.sm }}>{variant ? 'Total time' : 'How far'}</Txt>
-          {variant ? (
-            <Txt v="h2">{rangeOfSteps(variant.steps).min} min</Txt>
-          ) : (
-            <RangeEditor range={range} onChange={setRange} />
-          )}
+          <Txt v="label" color={C.muted} style={{ marginBottom: S.sm }}>{byRange ? 'How far' : 'Total time'}</Txt>
+          <Txt v="h2">{chosen ? timeText(session) : formatRange(range)}</Txt>
           <Txt v="tiny" color={C.muted} style={{ marginTop: 6 }}>
-            {variant ? 'This session has set steps. Pick Standard to choose your own range.' : 'A range to land in, not a fixed number. Widen it if you like some room.'}
+            {byRange ? 'Tap Tweak to adjust the range or give this run a name.' : 'Want more or fewer repeats? Tap Tweak and make it yours.'}
           </Txt>
         </View>
 
         {(library.length > 0 || mine.length > 0) && (
           <View style={{ gap: S.sm }}>
             <Txt v="label" color={C.muted}>Session</Txt>
-            <VariantRow name="Standard" summary={CATALOG[type].purpose} selected={!variantId} onPress={() => chooseVariant(null)} />
+            {mineNow && <VariantRow name={mineNow.name} summary={`${timeText(mineNow)}, just how you set it.`} tag="Tweaked" selected={chosen === mineNow} onPress={() => choose(mineNow)} />}
+            <VariantRow name="Standard" summary={CATALOG[type].purpose} selected={!chosen} onPress={() => choose(null)} />
             {mine.map((c) => (
-              <VariantRow key={c.id} name={c.name} summary={c.summary ?? 'Your own workout'} tag="Yours" selected={variantId === c.id} onPress={() => chooseVariant(c.id)} />
+              <VariantRow key={c.variantId} name={c.name} summary={c.summary || 'Your own workout'} tag="Yours" selected={chosen?.variantId === c.variantId} onPress={() => choose(c)} />
             ))}
             {groups.map((g) => (
               <View key={g.load} style={{ gap: S.sm }}>
                 <Txt v="tiny" color={C.muted}>{LOAD_LABELS[g.load].toUpperCase()}</Txt>
                 {g.items.map((x) => (
-                  <VariantRow key={x.id} name={x.name} summary={x.summary} xp={x.xpMultiplier} selected={variantId === x.id} onPress={() => chooseVariant(x.id)} />
+                  <VariantRow key={x.id} name={x.name} summary={x.summary} xp={x.xpMultiplier} selected={chosen?.variantId === x.id} onPress={() => choose(ofVariant(x))} />
                 ))}
               </View>
             ))}
@@ -314,19 +433,16 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
         )}
       </ScrollView>
 
-      {!!judged.reason && (
-        <View style={{ flexDirection: 'row', gap: S.sm, marginTop: S.md, backgroundColor: v.bg, borderRadius: R.md, padding: S.md }}>
-          <Icon name={v.icon} size={18} color={v.color} />
-          <Txt v="small" color={v.color} style={{ flex: 1, fontFamily: F.bold }}>{judged.reason}</Txt>
-        </View>
-      )}
-      <View style={{ marginTop: S.md }}>
+      {!!judged.reason && <VerdictNote judged={judged} />}
+      <View style={{ marginTop: S.md, flexDirection: 'row', gap: S.sm }}>
+        <Button title="Tweak" icon="options" variant="outline" color={C.xp} style={{ flex: 1 }} onPress={() => setEditing(true)} />
         <Button
           title={judged.verdict === 'blocked' ? 'Can’t add this' : 'Add run'}
           icon="add"
           disabled={judged.verdict === 'blocked'}
           color={C.success}
-          onPress={() => { tap('success'); p.onAdd(date, type, range, variant ? toPick(variant) : undefined); p.onClose(); }}
+          style={{ flex: 1.4 }}
+          onPress={() => { tap('success'); p.onAdd(date, type, session.range, pickOf(session)); p.onClose(); }}
         />
       </View>
     </Sheet>
@@ -346,37 +462,5 @@ function VariantRow({ name, summary, selected, onPress, xp, tag }: { name: strin
         {!!xp && xp > 1 && <Pill text={`×${xp.toFixed(1)} XP`} color={C.xp} tint={C.xpTint} />}
       </View>
     </Pressable>
-  );
-}
-
-/** Edit the low and high end of a range with steppers. */
-export function RangeEditor({ range, onChange }: { range: Range; onChange: (r: Range) => void }) {
-  const step = range.unit === 'km' ? 0.5 : 5;
-  const floor = range.unit === 'km' ? 1 : 5;
-  const round = (n: number) => Math.round(n * 10) / 10;
-  const set = (min: number, max: number) => onChange({ ...range, min: round(Math.max(floor, Math.min(min, max))), max: round(Math.max(floor, max, min)) });
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-      <Stepper label="From" value={range.min} unit={range.unit} onMinus={() => set(range.min - step, range.max)} onPlus={() => set(range.min + step, Math.max(range.max, range.min + step))} />
-      <Txt v="h3" color={C.muted}>–</Txt>
-      <Stepper label="To" value={range.max} unit={range.unit} onMinus={() => set(Math.min(range.min, range.max - step), range.max - step)} onPlus={() => set(range.min, range.max + step)} />
-    </View>
-  );
-}
-
-function Stepper({ label, value, unit, onMinus, onPlus }: { label: string; value: number; unit: string; onMinus: () => void; onPlus: () => void }) {
-  return (
-    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 2, borderColor: C.line, borderRadius: R.md, paddingHorizontal: S.sm, paddingVertical: 6, backgroundColor: '#fff' }}>
-      <Pressable hitSlop={8} onPress={() => { tap(); onMinus(); }}>
-        <Icon name="remove-circle" size={28} color={C.lineDark} />
-      </Pressable>
-      <View style={{ alignItems: 'center' }}>
-        <Txt v="tiny" color={C.muted}>{label.toUpperCase()}</Txt>
-        <Txt v="h3">{value} {unit}</Txt>
-      </View>
-      <Pressable hitSlop={8} onPress={() => { tap(); onPlus(); }}>
-        <Icon name="add-circle" size={28} color={C.brand} />
-      </Pressable>
-    </View>
   );
 }

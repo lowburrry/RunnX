@@ -11,8 +11,7 @@
       "bundleIdentifier": "com.runnx.app",
       "infoPlist": {
         "NSHealthShareUsageDescription": "RunnX reads your finished runs so they count towards your plan and streak.",
-        "NSHealthUpdateUsageDescription": "RunnX saves runs you record in the app to Apple Health.",
-        "NSLocationWhenInUseUsageDescription": "RunnX uses your location to record runs in the app."
+        "NSHealthUpdateUsageDescription": "RunnX saves runs you record in the app to Apple Health."
       }
     },
     "android": {
@@ -45,6 +44,29 @@
           "backgroundColor": "#FF6B2C",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "If you choose to look for friends, RunnX checks which contacts already use RunnX."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "RunnX opens your photo library so you can choose a profile picture.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "RunnX uses your location to measure the distance and pace of runs you record. Your route stays on this phone.",
+          "locationAlwaysAndWhenInUsePermission": "RunnX uses your location while you record a run, even if you lock your screen. Your route stays on this phone.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ]
     ],

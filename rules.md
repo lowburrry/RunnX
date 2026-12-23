@@ -32,22 +32,24 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 1. Three modes, set in onboarding and switchable at any time: Beginner, Improver, Self-planner.
 2. **Absolute beginners get no plan.** They get a weekly run count (any days, any length) and their streak. Consistency is the only goal.
 3. For beginners only the safety codes apply: B1, F1 and F2 (G4).
-4. Plan building, and then harder workout types, unlock as beginners level up. Experienced runners start with everything unlocked.
-5. **Challenges are opt-in**, for anyone who wants to step up their game.
+4. Plan building opens at level 3. Harder workout types follow kept weeks (tempo 1, threshold and intervals 2, VO2max and the rest 3), never XP. Experienced runners start with everything open.
+5. **Nothing is locked for good.** A runner who proves their speed gets everything at once, and anyone can open a workout type early after reading why it can wait.
+6. **Challenges are opt-in** and open to everyone from day one. A full training block only exists when there is a race or time goal behind it.
+7. The running algorithm is called **CompassX**. Demo or simulated runs never count.
 
 ## Habit and rewards
 
 1. Streaks are weekly: hit your week's run target to keep the streak. Taper and recovery weeks never break it.
-2. Protectors save a streak, earned by keeping weeks.
-3. **Levels are a flex**, based on XP. XP has a weekly cap, so running more than planned earns nothing extra.
+2. Protectors save a streak: every 4 kept weeks earns one, 2 at most in stock.
+3. **Levels are a flex**, based on XP. XP has a weekly cap, so running more than planned earns nothing extra. Stopping short of the planned run earns a matching share.
 4. **No currency for now.**
 5. **The companion (mascot) is parked for later.**
 
 ## Watches and logging
 
-1. Watch sync works like Runna's: a rolling two weeks of workouts is sent to the watch, resent when the plan changes, and finished runs are pulled back and matched to planned sessions.
-2. Supported watches: Garmin, Apple Watch, COROS and Suunto.
-3. Logging a run straight from the app (GPS recording, guided step by step) is always available as an alternative.
+1. The watch sync design is a rolling workout window, updated when the plan changes, with finished runs matched to planned sessions. The tester has no watch connection and must never mark a workout as sent.
+2. Garmin, Apple Watch, COROS and Suunto are under consideration. Onboarding records a preference, not a connection.
+3. The tester can log a run manually or record it with the phone. The web recorder needs the app open; locked-screen GPS is native work tracked in LOW-2.
 
 ## Data
 
@@ -114,3 +116,9 @@ Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large stu
 | 2026-12-21 | Code goes to GitHub under Low's account. |
 | 2026-12-21 | Keep this rules.md updated with standing instructions and decisions as we go. |
 | 2026-12-21 | Store app data in Supabase, local-first with cloud backup and anonymous sign-in. |
+| 2026-12-22 | Third draft: CompassX is the algorithm's name, no demo runs, faster unlocks, and advice instead of locks. |
+| 2026-12-22 | One hard session a week in the first 12 weeks of running is strong advice with reasons, not a hard rule. |
+| 2026-12-22 | Training blocks belong to a race or time goal, with workouts suggested for each phase. |
+| 2026-12-22 | Leagues can demote as well as promote, open after 3 finished runs, and use RunnX's own names and look. |
+| 2026-12-22 | Profiles use real photos. Runners choose what others can see. Phone contacts are optional. |
+| 2026-12-22 | Reminders start in the web app. Native widgets wait for the public launch (list in issue LOW-2). |

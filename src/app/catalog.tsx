@@ -1,253 +1,293 @@
 /**
- * Workout catalog: concrete sessions in every category, ordered from gentle
- * to very hard, with how to run them and why. Runners can also make their
- * own within a category; harder sessions earn more XP.
+ * Workout catalog: concrete sessions in every category, from gentle to very
+ * hard, with how to run them and why. Search or filter, add one to a day, or
+ * make your own.
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CATALOG, UNLOCK_PATH } from '@/domain/catalog';
-import type { PlannedWorkout, WorkoutStep, WorkoutType } from '@/domain/types';
-import { FAMILY_LABELS, LOAD_LABELS, WORKOUT_LIBRARY, buildCustomVariant, variantById, type CustomBlock, type CustomUnit, type WorkoutFamily, type WorkoutVariant } from '@/domain/workoutLibrary';
+import { CATALOG } from '@/domain/catalog';
+import { TOP_STAGE } from '@/domain/compass';
+import { typesFor } from '@/domain/guardrails';
+import { defaultRange } from '@/domain/planEngine';
+import type { WorkoutType } from '@/domain/types';
+import { FAMILY_LABELS, LOAD_LABELS, WORKOUT_LIBRARY, estimateLoad, variantById, type RaceFocus, type WorkoutFamily, type WorkoutLoad, type WorkoutVariant } from '@/domain/workoutLibrary';
+import { ofOwn, ofVariant, ownWorkout, sessionMinutes, standardSession, type Session } from '@/domain/workoutTweaks';
 import { useDerived, useStore } from '@/state/store';
-import { CloseButton } from '@/ui/chrome';
+import { AddToWeek } from '@/ui/addToWeek';
+import { CloseButton, Sheet } from '@/ui/chrome';
+import { StageGate } from '@/ui/compass';
 import { TypeBadge, WorkoutChart } from '@/ui/graphics';
 import { Button, Card, Chip, Icon, Pill, Rise, SectionTitle, Txt, tap } from '@/ui/kit';
 import { C, F, R, S } from '@/ui/theme';
+import { LOAD_COLOR, WorkoutEditor, chartOf, timeText } from '@/ui/workoutEditor';
 
 const FAMILY_ORDER: WorkoutFamily[] = ['easy', 'long', 'runwalk', 'tempo', 'progression', 'threshold', 'fartlek', 'vo2max', 'speed', 'racepace', 'longpace', 'strides', 'hills', 'timetrial'];
-const LOAD_COLOR = ['', '#22C55E', '#3B82F6', '#F59E0B', '#F97316', '#E11D48'];
-const CUSTOM_TYPES: WorkoutType[] = ['easy', 'long', 'tempo', 'threshold', 'intervals', 'vo2max', 'racepace', 'hills'];
 
-const asWorkout = (type: WorkoutType, steps: WorkoutStep[], id: string): PlannedWorkout => ({ id, weekIndex: 0, date: '', type, title: '', purpose: '', range: { min: 0, max: 0, unit: 'min' }, steps, syncStatus: 'local' });
+const LENGTHS = [
+  { label: 'Up to 40 min', fits: (m: number) => m <= 40 },
+  { label: '40–60 min', fits: (m: number) => m > 40 && m <= 60 },
+  { label: 'Over 60 min', fits: (m: number) => m > 60 },
+];
+const RACES: { id: RaceFocus; label: string }[] = [
+  { id: 'mile', label: 'Mile' },
+  { id: '5k', label: '5 km' },
+  { id: '10k', label: '10 km' },
+  { id: 'half', label: 'Half' },
+  { id: 'marathon', label: 'Marathon' },
+];
+
+interface Filters {
+  length?: number;
+  load?: WorkoutLoad;
+  race?: RaceFocus;
+}
+
+/** One workout as a card shows it, from the library or the runner's own. */
+interface Item {
+  session: Session;
+  load: WorkoutLoad;
+  minutes: number;
+  variant?: WorkoutVariant;
+}
+
+const stageOf = (items: Item[]) => Math.min(CATALOG[items[0].session.type].unlockStage, TOP_STAGE);
+
+const fromLibrary = (v: WorkoutVariant): Item => ({ session: ofVariant(v), load: v.load, minutes: v.approxMinutes, variant: v });
+const LIBRARY = WORKOUT_LIBRARY.map(fromLibrary);
+
+function matches({ session, load, minutes, variant }: Item, f: Filters, query: string): boolean {
+  if (f.length !== undefined && !LENGTHS[f.length].fits(minutes)) return false;
+  if (f.load && load !== f.load) return false;
+  if (f.race && !variant?.raceFocus?.includes(f.race)) return false;
+  const text = `${session.name} ${session.summary} ${CATALOG[session.type].label} ${variant ? FAMILY_LABELS[variant.family] : 'my own'}`.toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+}
 
 export default function Catalog() {
   const { create } = useLocalSearchParams<{ create?: string }>();
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const d = useDerived();
-  const beginner = state.runner.mode === 'beginner';
   const [family, setFamily] = useState<WorkoutFamily | 'all'>('all');
+  const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState<Filters>({});
+  const [filtering, setFiltering] = useState(false);
   const [building, setBuilding] = useState(!!create);
+  const [adding, setAdding] = useState<Session | null>(null);
 
+  const own = useMemo(() => state.customWorkouts.map((c): Item => ({ session: ofOwn(c), load: estimateLoad(c.steps).load, minutes: sessionMinutes(ofOwn(c)) })), [state.customWorkouts]);
+  const active = Object.values(filters).filter((x) => x !== undefined).length;
+  const searching = active > 0 || !!query.trim();
   const families = FAMILY_ORDER.filter((f) => f !== 'runwalk' || state.runner.experience === 'none');
-  const shown = family === 'all' ? families : [family];
+  const groups = (family === 'all' ? families : [family])
+    .map((f) => ({ f, items: LIBRARY.filter((x) => x.variant?.family === f && matches(x, filters, query.trim())).sort((a, b) => a.load - b.load || a.minutes - b.minutes) }))
+    .filter((g) => g.items.length > 0);
+  const mine = family === 'all' ? own.filter((x) => matches(x, filters, query.trim())) : [];
+  const clear = () => { setFilters({}); setQuery(''); setFamily('all'); };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, paddingBottom: 80 }}>
+      <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
           <CloseButton icon="arrow-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/plan'))} />
           <Txt v="h1" style={{ flex: 1 }}>Workout catalog</Txt>
         </View>
         <Txt v="body" color={C.inkSoft} style={{ marginTop: S.sm }}>
-          Pick any of these when you add a run. Each category runs from gentle to very hard, and harder sessions earn more XP.
+          Find one you like, put it on a day, and change anything you want. Harder sessions earn more XP.
         </Txt>
 
-        <View style={{ marginTop: S.lg }}>
-          {building ? (
-            <Builder onDone={() => setBuilding(false)} />
-          ) : (
-            <Button title="Make your own workout" icon="construct" variant="outline" color={C.xp} onPress={() => setBuilding(true)} />
-          )}
-        </View>
-
-        {state.customWorkouts.length > 0 && (
-          <>
-            <SectionTitle>My workouts</SectionTitle>
-            <View style={{ gap: S.sm }}>
-              {state.customWorkouts.map((c) => (
-                <MyWorkout key={c.id} id={c.id} />
-              ))}
+        <View style={{ flexDirection: 'row', gap: S.sm, marginTop: S.lg }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.sm, backgroundColor: '#fff', borderWidth: 2, borderColor: C.line, borderRadius: R.md, paddingHorizontal: S.md }}>
+            <Icon name="search" size={18} color={C.muted} />
+            <TextInput value={query} onChangeText={setQuery} placeholder="Search workouts" placeholderTextColor={C.muted} accessibilityLabel="Search workouts" style={{ flex: 1, minWidth: 0, fontFamily: F.bold, fontSize: 16, color: C.ink, paddingVertical: 12 }} />
+          </View>
+          <Pressable onPress={() => { tap(); setFiltering(!filtering); }} accessibilityRole="button" accessibilityLabel="Filters" accessibilityState={{ expanded: filtering }}>
+            <View style={{ height: 50, paddingHorizontal: S.md, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: R.md, borderWidth: 2, borderColor: filtering || active ? C.brand : C.line, backgroundColor: filtering || active ? C.brandTint : '#fff' }}>
+              <Icon name="options" size={20} color={filtering || active ? C.brand : C.inkSoft} />
+              {active > 0 && <Txt v="h3" color={C.brand} style={{ fontSize: 15 }}>{active}</Txt>}
             </View>
-          </>
+          </Pressable>
+        </View>
+        {filtering && (
+          <Rise style={{ marginTop: S.sm }}>
+            <Card style={{ gap: S.md, padding: S.md }}>
+              <FilterRow title="How long" options={LENGTHS.map((l, i) => ({ id: i, label: l.label }))} value={filters.length} onChange={(length) => setFilters({ ...filters, length })} />
+              <FilterRow title="How hard" options={([1, 2, 3, 4, 5] as const).map((id) => ({ id, label: LOAD_LABELS[id] }))} value={filters.load} onChange={(load) => setFilters({ ...filters, load })} />
+              <FilterRow title="Good for a" options={RACES} value={filters.race} onChange={(race) => setFilters({ ...filters, race })} />
+            </Card>
+          </Rise>
         )}
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: S.xl }} contentContainerStyle={{ gap: S.sm }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: S.md, marginHorizontal: -S.lg }} contentContainerStyle={{ gap: S.sm, paddingHorizontal: S.lg }}>
           <Chip label="All" selected={family === 'all'} onPress={() => setFamily('all')} />
           {families.map((f) => (
             <Chip key={f} label={FAMILY_LABELS[f]} selected={family === f} onPress={() => setFamily(f)} />
           ))}
         </ScrollView>
 
-        {shown.map((f) => {
-          const items = WORKOUT_LIBRARY.filter((v) => v.family === f).sort((a, b) => a.load - b.load || a.approxMinutes - b.approxMinutes);
-          if (items.length === 0) return null;
-          const type = items[0].type;
-          const locked = beginner && CATALOG[type].unlockStage > d.stage;
+        {!searching && family === 'all' && (
+          <View style={{ marginTop: S.lg }}>
+            <Button title="Make your own workout" icon="construct" variant="outline" color={C.xp} onPress={() => setBuilding(true)} />
+          </View>
+        )}
+
+        {mine.length > 0 && (
+          <>
+            <SectionTitle>My workouts</SectionTitle>
+            <View style={{ gap: S.sm }}>
+              {mine.map((x) => (
+                <WorkoutCard key={x.session.variantId} item={x} onAdd={() => setAdding(x.session)} onDelete={() => dispatch({ type: 'removeCustomWorkout', id: x.session.variantId! })} />
+              ))}
+            </View>
+          </>
+        )}
+
+        {groups.length === 0 && mine.length === 0 && (
+          <Card style={{ marginTop: S.xl, alignItems: 'center', gap: S.md }}>
+            <Icon name="search" size={30} color={C.muted} />
+            <Txt v="h3" center>Nothing matches that yet</Txt>
+            <Txt v="small" color={C.inkSoft} center>Try fewer filters, or build exactly what you’re after.</Txt>
+            <Button title="Clear everything" size="md" variant="outline" color={C.brand} onPress={clear} />
+          </Card>
+        )}
+
+        {groups.filter((g) => stageOf(g.items) <= d.stage).map(({ f, items }) => {
+          const type = items[0].session.type;
           return (
             <View key={f} style={{ marginTop: S.xl }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, marginBottom: S.sm }}>
                 <TypeBadge type={type} size={32} />
-                <View style={{ flex: 1 }}>
-                  <Txt v="h2">{FAMILY_LABELS[f]}</Txt>
-                  {CATALOG[type].optional && <Txt v="tiny" color="#B45309">{CATALOG[type].optional}</Txt>}
-                </View>
+                <Txt v="h2" style={{ flex: 1 }}>{FAMILY_LABELS[f]}</Txt>
               </View>
-              {locked ? (
-                <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, opacity: 0.7 }}>
-                  <Icon name="lock-closed" size={22} color={C.muted} />
-                  <Txt v="small" color={C.muted} style={{ flex: 1 }}>
-                    {items.length} sessions unlock at level {UNLOCK_PATH[CATALOG[type].unlockStage].level} with {UNLOCK_PATH[CATALOG[type].unlockStage].keptWeeks} kept weeks.
-                  </Txt>
-                </Card>
-              ) : (
-                <View style={{ gap: S.sm }}>
-                  {items.map((v, i) => (
-                    <Rise key={v.id} delay={i * 30}>
-                      <VariantCard v={v} />
-                    </Rise>
-                  ))}
-                </View>
-              )}
+              <View style={{ gap: S.sm }}>
+                {items.map((x, i) => (
+                  <Rise key={x.session.variantId} delay={Math.min(i, 6) * 30}>
+                    <WorkoutCard item={x} onAdd={() => setAdding(x.session)} />
+                  </Rise>
+                ))}
+              </View>
+            </View>
+          );
+        })}
+
+        {[...new Set(groups.map((g) => stageOf(g.items)))].filter((s) => s > d.stage).sort().map((s) => {
+          const later = groups.filter((g) => stageOf(g.items) === s);
+          const count = later.reduce((n, g) => n + g.items.length, 0);
+          return (
+            <View key={s} style={{ marginTop: S.xl, gap: S.sm }}>
+              <Txt v="small" color={C.inkSoft} style={{ fontFamily: F.bold }}>
+                {later.map((g) => FAMILY_LABELS[g.f]).join(', ')}: {count} workout{count === 1 ? '' : 's'}
+              </Txt>
+              <StageGate stage={s} title={later.length === 1 ? FAMILY_LABELS[later[0].f] : undefined} />
             </View>
           );
         })}
       </ScrollView>
+      <AddToWeek session={adding} onClose={() => setAdding(null)} />
+      <Sheet visible={building} onClose={() => setBuilding(false)}>
+        {building && <Builder onDone={(made) => { setBuilding(false); if (made) setAdding(made); }} />}
+      </Sheet>
     </SafeAreaView>
   );
 }
 
-function VariantCard({ v }: { v: WorkoutVariant }) {
+function FilterRow<T extends string | number>({ title, options, value, onChange }: { title: string; options: { id: T; label: string }[]; value?: T; onChange: (v: T | undefined) => void }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Txt v="label" color={C.muted}>{title}</Txt>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {options.map((o) => {
+          const on = o.id === value;
+          return (
+            <Pressable key={o.id} onPress={() => { tap(); onChange(on ? undefined : o.id); }} accessibilityRole="checkbox" accessibilityLabel={`${title}: ${o.label}`} accessibilityState={{ checked: on }}>
+              <View style={{ paddingHorizontal: S.md, paddingVertical: 9, borderRadius: R.pill, borderWidth: 2, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.brandTint : '#fff' }}>
+                <Txt v="small" color={on ? C.brandDark : C.inkSoft} style={{ fontFamily: F.heavy }}>{o.label}</Txt>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function WorkoutCard({ item, onAdd, onDelete }: { item: Item; onAdd: () => void; onDelete?: () => void }) {
   const [open, setOpen] = useState(false);
-  const alt = v.alternativeId ? variantById(v.alternativeId) : undefined;
+  const { session, load, variant: v } = item;
+  const alt = v?.alternativeId ? variantById(v.alternativeId) : undefined;
+  const xp = session.xpMultiplier ?? 1;
   return (
     <Card onPress={() => setOpen(!open)} style={{ paddingVertical: S.md, gap: S.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-        <View style={{ width: 8, alignSelf: 'stretch', borderRadius: 4, backgroundColor: LOAD_COLOR[v.load] }} />
+        <View style={{ width: 8, alignSelf: 'stretch', borderRadius: 4, backgroundColor: LOAD_COLOR[load] }} />
         <View style={{ flex: 1 }}>
-          <Txt v="h3" style={{ fontSize: 16 }}>{v.name}</Txt>
-          <Txt v="small" color={C.inkSoft} numberOfLines={open ? undefined : 2}>{v.summary}</Txt>
+          <Txt v="h3" style={{ fontSize: 16 }}>{session.name}</Txt>
+          <Txt v="small" color={C.inkSoft} numberOfLines={open ? undefined : 2}>{session.summary}</Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-            <Pill text={LOAD_LABELS[v.load]} color={LOAD_COLOR[v.load]} tint={LOAD_COLOR[v.load] + '1F'} />
-            <Pill text={`~${v.approxMinutes} min`} color={C.inkSoft} tint={C.line} />
-            {v.xpMultiplier > 1 && <Pill text={`×${v.xpMultiplier.toFixed(2).replace(/0$/, '')} XP`} color={C.xp} tint={C.xpTint} />}
-            {v.advanced && <Pill text="Advanced" color="#B45309" tint={C.warnTint} />}
-            {v.raceFocus?.length ? <Pill text={v.raceFocus.map((r) => r.toUpperCase()).join(' · ')} color="#0EA5E9" tint="#E5F6FE" /> : null}
+            <Pill text={LOAD_LABELS[load]} color={LOAD_COLOR[load]} tint={LOAD_COLOR[load] + '1F'} />
+            <Pill text={timeText(session)} color={C.inkSoft} tint={C.line} />
+            {xp > 1 && <Pill text={`×${xp.toFixed(2).replace(/0$/, '')} XP`} color={C.xp} tint={C.xpTint} />}
+            {v?.advanced && <Pill text="Advanced" color="#B45309" tint={C.warnTint} />}
+            {v?.raceFocus?.length ? <Pill text={v.raceFocus.map((r) => RACES.find((x) => x.id === r)?.label).join(' · ')} color="#0369A1" tint="#E5F6FE" /> : null}
           </View>
         </View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={C.muted} />
       </View>
       {open && (
         <View style={{ gap: S.sm }}>
-          <View style={{ backgroundColor: C.bg, borderRadius: R.md, padding: S.sm }}>
-            <WorkoutChart workout={asWorkout(v.type, v.steps, v.id)} height={36} />
+          <View style={{ backgroundColor: C.bg, borderRadius: R.md, padding: S.sm, overflow: 'hidden' }}>
+            <WorkoutChart workout={chartOf(session)} height={36} />
           </View>
-          <Txt v="small" color={C.ink}><Txt v="small" style={{ fontFamily: F.black }}>How to run it: </Txt>{v.howTo}</Txt>
-          <Txt v="small" color={C.inkSoft}><Txt v="small" style={{ fontFamily: F.black }}>Why: </Txt>{v.why}</Txt>
+          {v && <Txt v="small" color={C.ink}><Txt v="small" style={{ fontFamily: F.black }}>How to run it: </Txt>{v.howTo}</Txt>}
+          {v && <Txt v="small" color={C.inkSoft}><Txt v="small" style={{ fontFamily: F.black }}>Why: </Txt>{v.why}</Txt>}
           {alt && <Txt v="small" color="#B45309"><Txt v="small" style={{ fontFamily: F.black }}>Simpler option: </Txt>{alt.name}. {alt.summary}</Txt>}
-          <Txt v="tiny" color={C.muted}>Source: {v.source} · Evidence: {v.evidence}</Txt>
+          {v && <Txt v="tiny" color={C.muted}>Source: {v.source} · Evidence: {v.evidence}</Txt>}
+          {onDelete && <Button title="Delete this workout" icon="trash-outline" variant="ghost" color={C.muted} onPress={onDelete} />}
         </View>
       )}
-    </Card>
-  );
-}
-
-function MyWorkout({ id }: { id: string }) {
-  const { state, dispatch } = useStore();
-  const c = state.customWorkouts.find((x) => x.id === id);
-  if (!c) return null;
-  return (
-    <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }}>
-      <TypeBadge type={c.type} size={34} />
-      <View style={{ flex: 1 }}>
-        <Txt v="h3" style={{ fontSize: 15 }}>{c.name}</Txt>
-        <Txt v="tiny" color={C.muted}>{CATALOG[c.type].label}{c.xpMultiplier > 1 ? ` · ×${c.xpMultiplier} XP` : ''}</Txt>
-      </View>
-      <Pressable hitSlop={8} onPress={() => { tap(); dispatch({ type: 'removeCustomWorkout', id }); }}>
-        <Icon name="trash-outline" size={20} color={C.muted} />
+      <Pressable onPress={() => { tap(); onAdd(); }} accessibilityRole="button" accessibilityLabel={`Add ${session.name} to my week`}>
+        {({ pressed }) => (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: R.md, backgroundColor: pressed ? '#FFD9C6' : C.brandTint }}>
+            <Icon name="calendar" size={17} color={C.brandDark} />
+            <Txt v="small" color={C.brandDark} style={{ fontFamily: F.black }}>Add to my week</Txt>
+          </View>
+        )}
       </Pressable>
     </Card>
   );
 }
 
-const UNITS: CustomUnit[] = ['min', 's', 'km', 'm'];
-
-/** Build a workout from repeat blocks inside one category. */
-function Builder({ onDone }: { onDone: () => void }) {
+/** Build a workout from scratch: pick a kind, start from a sensible example, change anything. */
+function Builder({ onDone }: { onDone: (made?: Session) => void }) {
   const { state, dispatch } = useStore();
-  const [type, setType] = useState<WorkoutType>('threshold');
-  const [name, setName] = useState('');
-  const [blocks, setBlocks] = useState<CustomBlock[]>([{ reps: 4, work: { value: 5, unit: 'min' }, recover: { value: 90, unit: 's' }, intensity: 4 }]);
-  const variant = useMemo(() => buildCustomVariant({ type, name: name || `My ${CATALOG[type].label.toLowerCase()}`, blocks }), [type, name, blocks]);
-  const types = CUSTOM_TYPES.filter((t) => state.runner.mode !== 'beginner' || CATALOG[t].unlockStage === 0);
-  const update = (i: number, patch: Partial<CustomBlock>) => setBlocks(blocks.map((b, k) => (k === i ? { ...b, ...patch } : b)));
-
+  const d = useDerived();
+  const types = typesFor(d.stage, state.runner.experience);
+  const [type, setType] = useState<WorkoutType>(types.includes('threshold') ? 'threshold' : 'easy');
+  const start = useMemo((): Session => {
+    const s = standardSession(type, defaultRange(type, d.sizing, state.goal));
+    return { ...s, name: `My ${s.name.toLowerCase()}` };
+  }, [type, d.sizing, state.goal]);
   return (
-    <Card color={C.xpTint} border="#D6D0FF" style={{ gap: S.md }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Txt v="h2" style={{ flex: 1 }}>Make your own</Txt>
-        <Pressable hitSlop={10} onPress={onDone}><Icon name="close" size={24} color={C.muted} /></Pressable>
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+    <View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: S.md, flexGrow: 0 }} contentContainerStyle={{ gap: S.sm }}>
         {types.map((t) => (
           <Chip key={t} label={CATALOG[t].short} selected={type === t} onPress={() => setType(t)} color={C.xp} />
         ))}
-      </View>
-      <TextInput value={name} onChangeText={setName} placeholder="Name it (e.g. Tuesday cruise intervals)" placeholderTextColor={C.muted} style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, backgroundColor: '#fff', borderWidth: 2, borderColor: C.line, borderRadius: R.md, padding: S.md }} />
-      {blocks.map((b, i) => (
-        <View key={i} style={{ backgroundColor: '#fff', borderRadius: R.md, padding: S.md, gap: S.sm }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-            <Txt v="label" color={C.muted} style={{ flex: 1 }}>Block {i + 1}</Txt>
-            {blocks.length > 1 && (
-              <Pressable hitSlop={8} onPress={() => setBlocks(blocks.filter((_, k) => k !== i))}><Icon name="trash-outline" size={18} color={C.muted} /></Pressable>
-            )}
-          </View>
-          <NumRow label="Repeats" value={b.reps} step={1} min={1} onChange={(reps) => update(i, { reps })} />
-          <NumRow label="Work" value={b.work.value} step={b.work.unit === 's' || b.work.unit === 'm' ? (b.work.unit === 'm' ? 100 : 15) : b.work.unit === 'km' ? 0.5 : 1} min={0} unit={b.work.unit} onUnit={(unit) => update(i, { work: { ...b.work, unit } })} onChange={(value) => update(i, { work: { ...b.work, value } })} />
-          <NumRow label="Recovery jog" value={b.recover?.value ?? 0} step={b.recover?.unit === 's' ? 15 : 1} min={0} unit={b.recover?.unit ?? 's'} onUnit={(unit) => update(i, { recover: { value: b.recover?.value ?? 0, unit } })} onChange={(value) => update(i, { recover: { value, unit: b.recover?.unit ?? 's' } })} />
-          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-            <Txt v="small" color={C.inkSoft} style={{ width: 92 }}>Effort</Txt>
-            {([1, 2, 3, 4, 5] as const).map((n) => (
-              <Pressable key={n} onPress={() => update(i, { intensity: n })} style={{ flex: 1 }}>
-                <View style={{ height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: b.intensity === n ? LOAD_COLOR[n] : C.bg }}>
-                  <Txt v="tiny" color={b.intensity === n ? '#fff' : C.muted}>{n}</Txt>
-                </View>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      ))}
-      <Button title="Add a block" icon="add" size="md" variant="outline" color={C.xp} onPress={() => setBlocks([...blocks, { reps: 1, work: { value: 10, unit: 'min' }, intensity: 3 }])} />
-      <View style={{ backgroundColor: '#fff', borderRadius: R.md, padding: S.md, gap: S.sm }}>
-        <WorkoutChart workout={asWorkout(type, variant.steps, 'preview')} height={36} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          <Pill text={LOAD_LABELS[variant.load]} color={LOAD_COLOR[variant.load]} tint={LOAD_COLOR[variant.load] + '1F'} />
-          <Pill text={`~${variant.approxMinutes} min`} color={C.inkSoft} tint={C.line} />
-          <Pill text={`×${variant.xpMultiplier} XP`} color={C.xp} tint={C.xpTint} />
-        </View>
-        {['tempo', 'threshold', 'intervals', 'vo2max', 'racepace', 'hills'].includes(type) && <Txt v="tiny" color={C.muted}>A 10 to 15 min warm-up and cool-down are added for you.</Txt>}
-      </View>
-      <Button
-        title="Save workout"
-        icon="checkmark"
-        color={C.success}
-        disabled={blocks.every((b) => b.work.value <= 0)}
-        onPress={() => {
-          dispatch({ type: 'saveCustomWorkout', workout: { id: variant.id, type, name: variant.name, summary: variant.summary, steps: variant.steps, xpMultiplier: variant.xpMultiplier } });
-          onDone();
+      </ScrollView>
+      <WorkoutEditor
+        key={type}
+        session={start}
+        creating
+        saveLabel="Save workout"
+        onSave={(s) => {
+          const made = ownWorkout(s, true);
+          dispatch({ type: 'saveCustomWorkout', workout: made });
+          dispatch({ type: 'completeQuest', id: 'custom' });
+          onDone(ofOwn(made));
         }}
       />
-      <Txt v="tiny" color={C.muted} center>Saved workouts show up when you add a run of this kind.</Txt>
-    </Card>
-  );
-}
-
-function NumRow({ label, value, step, min, unit, onChange, onUnit }: { label: string; value: number; step: number; min: number; unit?: CustomUnit; onChange: (n: number) => void; onUnit?: (u: CustomUnit) => void }) {
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-      <Txt v="small" color={C.inkSoft} style={{ width: 92 }}>{label}</Txt>
-      <Pressable hitSlop={6} onPress={() => onChange(Math.max(min, Math.round((value - step) * 10) / 10))}><Icon name="remove-circle" size={26} color={C.lineDark} /></Pressable>
-      <Txt v="h3" style={{ minWidth: 44, textAlign: 'center' }}>{value}</Txt>
-      <Pressable hitSlop={6} onPress={() => onChange(Math.round((value + step) * 10) / 10)}><Icon name="add-circle" size={26} color={C.xp} /></Pressable>
-      {unit && onUnit && (
-        <Pressable onPress={() => onUnit(UNITS[(UNITS.indexOf(unit) + 1) % UNITS.length])} style={{ marginLeft: 'auto' }}>
-          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: C.bg }}>
-            <Txt v="tiny" color={C.inkSoft}>{unit} ⇄</Txt>
-          </View>
-        </Pressable>
-      )}
     </View>
   );
 }

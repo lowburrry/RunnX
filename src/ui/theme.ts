@@ -42,7 +42,8 @@ export const S = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
 /** Darkens a hex colour, used for the 3D lip under buttons. */
 export function shade(hex: string, amount = 0.18): string {
-  const n = parseInt(hex.slice(1), 16);
+  const h = hex.slice(1);
+  const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16);
   const f = (v: number) => Math.max(0, Math.min(255, Math.round(v * (1 - amount))));
   const r = f((n >> 16) & 255);
   const g = f((n >> 8) & 255);

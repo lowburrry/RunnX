@@ -8,19 +8,23 @@ import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { createAccount, signIn, signOut, supabase } from '@/lib/supabase';
+import { deleteAccount } from '@/state/social';
 import { useStore } from '@/state/store';
-import { CloseButton } from '@/ui/chrome';
+import { CloseButton, Sheet } from '@/ui/chrome';
 import { Button, Card, Icon, Txt } from '@/ui/kit';
+import { ErrorText, useAction } from '@/ui/social';
 import { C, F, R, S } from '@/ui/theme';
 
 export default function Account() {
-  const { account, state } = useStore();
+  const { account, state, dispatch } = useStore();
   const [mode, setMode] = useState<'create' | 'signin'>(state.onboarded ? 'create' : 'signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deletion = useAction();
   useEffect(() => {
     if (account && state.onboarded && mode === 'signin') router.replace('/today');
   }, [account, state.onboarded, mode]);
@@ -70,6 +74,7 @@ export default function Account() {
               </View>
               <Txt v="small" color={C.inkSoft}>Your plan, runs and progress are backed up. Sign in with the same email on a new phone to pick up where you left off.</Txt>
               <Button title="Sign out" icon="log-out" variant="outline" color={C.danger} onPress={async () => { await signOut(); router.replace('/onboarding'); }} />
+              <Button title="Delete my account" icon="trash-outline" variant="ghost" color={C.danger} onPress={() => setDeleting(true)} />
             </Card>
           ) : (
             <>
@@ -98,6 +103,18 @@ export default function Account() {
             </>
           )}
         </ScrollView>
+        <Sheet visible={deleting} onClose={() => { if (!deletion.busy) setDeleting(false); }} title="Delete your account?">
+          <View style={{ gap: S.md }}>
+            <Txt v="body" color={C.inkSoft}>This permanently removes your account, your backed-up runs and plan, and your social profile. It also clears your progress on this device.</Txt>
+            <ErrorText>{deletion.error}</ErrorText>
+            <Button title={deletion.busy ? 'Deleting…' : 'Permanently delete'} icon="trash" color={C.danger} disabled={deletion.busy} onPress={() => deletion.run(async () => {
+              await deleteAccount();
+              dispatch({ type: 'reset' });
+              setDeleting(false);
+              router.replace('/onboarding');
+            })} />
+          </View>
+        </Sheet>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

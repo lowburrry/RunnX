@@ -3,28 +3,34 @@
  * runner's mode and build their first plan. Spec: "Onboarding flow".
  */
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DAY_LONG, DAY_SHORT, addDays, mondayOf, todayISO, weekday } from '@/domain/dates';
+import { DAY_LONG, addDays, mondayOf, prettyDate, todayISO, weekday } from '@/domain/dates';
 import { placeRunner } from '@/domain/abilityEngine';
+import { timeFor } from '@/domain/habitEngine';
+import { questDef } from '@/domain/quests';
+import { clock, nudgeTime } from '@/domain/reminders';
 import { addWorkout, createBlock, defaultRange, type Sizing } from '@/domain/planEngine';
 import { capRange, MIN_BLOCK_WEEKS } from '@/domain/guardrails';
-import { WeekBuilder } from '@/ui/weekBuilder';
+import { DaySlotPicker, WeekBuilder } from '@/ui/weekBuilder';
 import { WATCHES } from '@/domain/syncEngine';
-import type { Goal, RaceDistance, RunnerMode, WatchBrand } from '@/domain/types';
+import type { Goal, PlannedWorkout, RaceDistance, RunnerMode, WatchBrand } from '@/domain/types';
+import { onIPhoneTab } from '@/lib/push';
 import { supabase } from '@/lib/supabase';
+import { turnOffReminders, turnOnReminders, useReminders, type ReminderStatus } from '@/state/reminders';
 import { useStore, type OnboardingAnswers } from '@/state/store';
 import { CloseButton } from '@/ui/chrome';
 import { PopBadge } from '@/ui/graphics';
-import { InstallGuide } from '@/ui/installGuide';
-import { Button, Card, Chip, Icon, OptionCard, ProgressBar, Rise, Txt } from '@/ui/kit';
+import { InstallGuide, InstallSteps } from '@/ui/installGuide';
+import { Button, Card, Chip, Icon, OptionCard, ProgressBar, Rise, Txt, tap } from '@/ui/kit';
+import { NudgeInfo, RunningFlame } from '@/ui/reminders';
 import { RuleInfo } from '@/ui/ruleInfo';
 import { C, F, R, S } from '@/ui/theme';
 
-type StepId = 'welcome' | 'name' | 'why' | 'where' | 'detail' | 'level' | 'injury' | 'days' | 'race' | 'plan' | 'watch' | 'reminders';
+type StepId = 'welcome' | 'home' | 'name' | 'why' | 'where' | 'detail' | 'level' | 'injury' | 'days' | 'race' | 'plan' | 'watch' | 'reminders';
 
 /** Weekly distance buckets: what runners can answer without a spreadsheet. */
 const WEEKLY: { km: number; label: string }[] = [
@@ -50,12 +56,6 @@ const MODE_INFO: Record<RunnerMode, { title: string; icon: string; color: string
   improver: { title: 'Improver', icon: 'walk', color: '#3B82F6', line: 'You build your weeks with RunnX checking them. Harder sessions unlock step by step.' },
   'self-planner': { title: 'Self-planner', icon: 'rocket', color: C.xp, line: 'Everything unlocked: full blocks, phases and the whole workout catalog.' },
 };
-
-const TIMES: { id: Goal['habit']['time']; label: string; at: string }[] = [
-  { id: 'morning', label: 'Morning', at: '7am' },
-  { id: 'lunch', label: 'Lunch', at: '12pm' },
-  { id: 'evening', label: 'After work', at: '6pm' },
-];
 
 const DISTANCES: { id: RaceDistance; label: string }[] = [
   { id: '5k', label: '5K' },
@@ -97,9 +97,14 @@ function Teach({ text }: { text: string }) {
 export default function Onboarding() {
   const { state, dispatch } = useStore();
   // A saved plan can arrive from the cloud after this screen has opened.
+  const toAccount = useRef(false);
   useEffect(() => {
-    if (state.onboarded) router.replace('/today');
+    if (!state.onboarded) return;
+    router.replace('/today');
+    if (toAccount.current) router.push('/account');
   }, [state.onboarded]);
+  const [iPhoneTab] = useState(onIPhoneTab);
+  const [addedHome, setAddedHome] = useState(false);
   const [i, setI] = useState(0);
   const [a, setA] = useState<OnboardingAnswers>({
     name: '',
@@ -135,12 +140,10 @@ export default function Onboarding() {
     [weeklyKm, runsNow, longest, can30, lowVolume],
   );
   const exp = placement?.experience ?? null;
-  const sizing = useMemo<Sizing>(() => ({ experience: exp ?? 'some', weeklyKm: weeklyKm ?? undefined, runsPerWeekNow: runsNow ?? undefined }), [exp, weeklyKm, runsNow]);
+  const sizing = useMemo<Sizing>(() => ({ experience: exp ?? 'some', weeklyKm: weeklyKm ?? undefined, runsPerWeekNow: runsNow ?? undefined, longestRecentKm: longest ?? undefined }), [exp, weeklyKm, runsNow, longest]);
   // Absolute beginners don't build a plan: they pick a weekly run count instead, and skip races for now.
   const simple = exp === 'none';
-  const steps: StepId[] = simple
-    ? ['welcome', 'name', 'why', 'where', 'detail', 'level', 'injury', 'days', 'plan', 'watch', 'reminders']
-    : ['welcome', 'name', 'why', 'where', 'detail', 'level', 'injury', 'days', 'race', 'plan', 'watch', 'reminders'];
+  const steps: StepId[] = ['welcome', ...(iPhoneTab ? ['home' as const] : []), 'name', 'why', 'where', 'detail', 'level', 'injury', 'days', ...(simple ? [] : ['race' as const]), 'plan', 'watch', 'reminders'];
   const step = steps[i];
   const set = (patch: Partial<OnboardingAnswers>) => setA((p) => ({ ...p, ...patch }));
 
@@ -153,6 +156,7 @@ export default function Onboarding() {
 
   const valid: Record<StepId, boolean> = {
     welcome: true,
+    home: true,
     name: a.name.trim().length > 0,
     why: !!why,
     where: weeklyKm !== null && runsNow !== null,
@@ -172,12 +176,17 @@ export default function Onboarding() {
   };
   const back = () => (i === 0 ? null : setI((n) => n - 1));
 
+  // Skipped steps come back as quests, so nothing here is required to finish.
+  const skipQuest = simple ? undefined : step === 'days' && a.days.length === 0 ? questDef('schedule') : step === 'plan' && a.firstWeek.length === 0 ? questDef('plan') : undefined;
+  const plannedRuns = Math.max(...[0, 1].map((w) => a.firstWeek.filter((r) => (r.week ?? 0) === w).length));
+  const runsPerWeek = simple ? a.runsPerWeek : Math.max(a.days.length || 3, plannedRuns);
+
   const finish = (reminders: boolean) => {
     dispatch({
       type: 'onboard',
       answers: {
         ...a,
-        runsPerWeek: simple ? a.runsPerWeek : Math.max(a.days.length, a.firstWeek.length),
+        runsPerWeek,
         race: simple ? undefined : race,
         firstWeek: simple ? [] : a.firstWeek,
         why: why ?? 'habit',
@@ -193,11 +202,26 @@ export default function Onboarding() {
         reminders,
       },
     });
-    router.replace('/today');
+    if (reminders) dispatch({ type: 'completeQuest', id: 'reminders' });
   };
 
-  const firstDay = [...a.days].sort((x, y) => x - y)[0] ?? 1;
-  const timeLabel = TIMES.find((t) => t.id === a.time)?.at ?? '6pm';
+  const { status: nudges } = useReminders();
+  const [asking, setAsking] = useState(false);
+  const sayYes = async () => {
+    setAsking(true);
+    const status = await turnOnReminders();
+    setAsking(false);
+    if (status === 'on' || status === 'off' || status === 'not-connected') finish(status === 'on');
+  };
+
+  const planGoal = useMemo<Goal>(
+    () => ({ why: why ?? 'habit', habit: { runsPerWeek: a.days.length || 3, days: a.days, time: a.time, times: a.times }, race }),
+    [why, a.days, a.time, a.times, race],
+  );
+  const firstDay = a.days.length ? Math.min(...a.days) : null;
+  const nudgeExample = firstDay === null
+    ? 'Only when it’s been a few days since your last run.'
+    : `Half an hour before you run. For ${DAY_LONG[firstDay]}, that’s ${clock(nudgeTime(timeFor(a, firstDay)))}.`;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: step === 'welcome' ? C.brand : C.bg }}>
@@ -214,6 +238,22 @@ export default function Onboarding() {
 
           <ScrollView key={step} contentContainerStyle={{ padding: S.lg, paddingTop: S.xl, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
             {step === 'welcome' && <Welcome />}
+
+            {step === 'home' && !addedHome && (
+              <Rise>
+                <Coach text="On an iPhone? Put me on your home screen first." />
+                <Card><InstallSteps /></Card>
+                <Teach text="iPhones keep the home-screen app separate from this page. Start there, and your answers stay with you." />
+                <Teach text="It opens full screen, works offline and can nudge you on run days." />
+              </Rise>
+            )}
+            {step === 'home' && addedHome && (
+              <Rise style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                <PopBadge icon="phone-portrait" color={C.success} size={110} />
+                <Txt v="h1" center style={{ marginTop: S.xl }}>See you there!</Txt>
+                <Txt v="body" center color={C.inkSoft} style={{ marginTop: S.sm }}>Tap the RunnX icon on your home screen and get started from there. You can close this page.</Txt>
+              </Rise>
+            )}
 
             {step === 'name' && (
               <Rise>
@@ -314,7 +354,7 @@ export default function Onboarding() {
                     </View>
                   )}
                 </Card>
-                <Teach text="Your level is set from these answers, so RunnX can coach you the right way. From here, your heart rate, pace and cadence keep it up to date as you improve." />
+                <Teach text="Your level comes from these answers. From here, the runs you log can move it up." />
               </Rise>
             )}
 
@@ -325,7 +365,7 @@ export default function Onboarding() {
                   <OptionCard selected={injury === false} onPress={() => setInjury(false)} title="No, all good" icon="happy" color={C.success} />
                   <OptionCard selected={injury === true} onPress={() => setInjury(true)} title="Yes, something's niggling" icon="bandage" color={C.warn} />
                 </View>
-                {injury && <Teach text="We'll start gentler. You can pause your streak any time without losing it." />}
+                {injury && <Teach text="If running hurts, rest it and have it checked. You can pause your streak in the app without losing it." />}
               </Rise>
             )}
 
@@ -347,23 +387,11 @@ export default function Onboarding() {
             {step === 'days' && !simple && (
               <Rise>
                 <Coach text="Which days could you run? Pick what's realistic, not ideal." />
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, justifyContent: 'space-between' }}>
-                  {DAY_SHORT.map((d, idx) => (
-                    <Chip key={d} label={d.slice(0, 2)} selected={a.days.includes(idx)} onPress={() => set({ days: a.days.includes(idx) ? a.days.filter((x) => x !== idx) : [...a.days, idx].slice(-6) })} />
-                  ))}
-                </View>
-                <Txt v="label" color={C.muted} style={{ marginTop: S.xl, marginBottom: S.sm }}>Usually</Txt>
-                <View style={{ flexDirection: 'row', gap: S.sm }}>
-                  {TIMES.map((t) => (
-                    <View key={t.id} style={{ flex: 1 }}>
-                      <OptionCard selected={a.time === t.id} onPress={() => set({ time: t.id })} title={t.label} subtitle={t.at} compact />
-                    </View>
-                  ))}
-                </View>
-                <Teach text="These days aren't a lifetime commitment. Pick what works right now; you can move any run, any week, whenever life changes." />
+                <DaySlotPicker habit={a} onChange={set} />
                 {a.days.length > 0 && (
                   <Teach text={a.days.length >= 5 ? 'Most of these will be easy. Easy days are where most of your fitness is built.' : `${a.days.length} run${a.days.length > 1 ? 's' : ''} a week. Easy days are where most of your fitness is built.`} />
                 )}
+                <Teach text="These days aren't a lifetime commitment. You can move any run, any week, whenever life changes." />
               </Rise>
             )}
 
@@ -409,42 +437,23 @@ export default function Onboarding() {
 
             {step === 'plan' && simple && <GoalReveal runs={a.runsPerWeek} />}
             {step === 'plan' && !simple && (
-              <FirstWeek sizing={sizing} goal={{ why: why ?? 'habit', habit: { runsPerWeek: a.days.length, days: a.days, time: a.time }, race }} days={a.days} firstWeek={a.firstWeek} onChange={(firstWeek) => set({ firstWeek })} />
+              <FirstWeek sizing={sizing} goal={planGoal} firstWeek={a.firstWeek} onChange={(firstWeek) => set({ firstWeek })} />
             )}
 
             {step === 'watch' && (
               <Rise>
-                <Coach text="Got a watch? I'll send your runs to it, two weeks at a time." />
+                <Coach text="Do you run with a watch?" />
                 <View style={{ gap: S.md }}>
                   {WATCHES.map((w) => (
-                    <View key={w.brand} style={{ opacity: w.status === 'ready' ? 1 : 0.55 }}>
-                      <OptionCard
-                        selected={watch === w.brand}
-                        onPress={() => w.status === 'ready' && setWatch(w.brand)}
-                        title={w.name}
-                        subtitle={w.note}
-                        icon="watch"
-                        color={w.status === 'ready' ? C.ink : C.muted}
-                        compact
-                      />
-                    </View>
+                    <OptionCard key={w.brand} selected={watch === w.brand} onPress={() => setWatch(w.brand)} title={w.name} icon="watch" compact />
                   ))}
-                  <OptionCard selected={watch === 'none'} onPress={() => setWatch('none')} title="No watch" subtitle="Record runs with your phone instead" icon="phone-portrait" compact color={C.brand} />
+                  <OptionCard selected={watch === 'none'} onPress={() => setWatch('none')} title="No watch" icon="phone-portrait" compact />
                 </View>
+                <Teach text="RunnX can’t connect to watches yet. It’s coming, and your answer helps us pick which one goes first. For now, record with your phone or log a run by hand." />
               </Rise>
             )}
 
-            {step === 'reminders' && (
-              <Rise style={{ flex: 1, justifyContent: 'center' }}>
-                <View style={{ alignItems: 'center', marginBottom: S.xl }}>
-                  <PopBadge icon="notifications" color={C.xp} size={110} />
-                </View>
-                <Txt v="h1" center>{simple ? 'Want a friendly nudge?' : `Remind you ${DAY_LONG[firstDay]} at ${timeLabel}?`}</Txt>
-                <Txt v="body" center color={C.inkSoft} style={{ marginTop: S.sm }}>
-                  {simple ? "Only when you haven't run for a few days." : 'One nudge on run days. Never on rest days.'}
-                </Txt>
-              </Rise>
-            )}
+            {step === 'reminders' && <NudgeAsk status={nudges} example={nudgeExample} simple={simple} />}
           </ScrollView>
 
           <View style={{ padding: S.lg, gap: S.sm, borderTopWidth: step === 'welcome' ? 0 : 2, borderTopColor: C.line }}>
@@ -452,15 +461,37 @@ export default function Onboarding() {
               <>
                 <Button title="Get started" color="#FFFFFF" textColor={C.brand} onPress={next} />
                 {supabase && <Button title="I already have an account" variant="ghost" color="#fff" onPress={() => router.push('/account')} />}
-                <InstallGuide onBrand />
+                {!iPhoneTab && <InstallGuide onBrand />}
+              </>
+            ) : step === 'home' ? (
+              <>
+                {!addedHome && <Button title="I’ve added it" color={C.success} onPress={() => setAddedHome(true)} />}
+                <Button title="Carry on here instead" variant="ghost" color={C.inkSoft} onPress={next} />
               </>
             ) : step === 'reminders' ? (
-              <>
-                <Button title="Yes, remind me" color={C.xp} onPress={() => finish(true)} />
-                <Button title="Not now" variant="ghost" color={C.muted} onPress={() => finish(false)} />
-              </>
+              nudges === 'needs-install' ? (
+                <>
+                  {!!supabase && <Button title="Create an account" color={C.xp} onPress={() => { toAccount.current = true; finish(false); }} />}
+                  <Button title="Not now" variant="ghost" color={C.inkSoft} onPress={() => finish(false)} />
+                </>
+              ) : nudges === 'blocked' || nudges === 'unsupported' || nudges === 'offline' ? (
+                <Button title="Let’s go" color={C.success} onPress={() => finish(false)} />
+              ) : (
+                <>
+                  <Button title={asking ? 'One moment…' : nudges === 'not-connected' ? 'Yes, when it’s ready' : 'Yes, nudge me'} disabled={asking || nudges === 'checking'} color={C.xp} onPress={sayYes} />
+                  <Button title="Not now" variant="ghost" color={C.inkSoft} onPress={() => { turnOffReminders(); finish(false); }} />
+                </>
+              )
             ) : (
-              <Button title={step === 'plan' ? (simple ? "Let's go" : 'Done for this week') : 'Continue'} disabled={!valid[step]} color={C.success} onPress={next} />
+              <>
+                <Button title={step === 'plan' ? (simple ? "Let's go" : 'Done planning') : 'Continue'} disabled={!valid[step]} color={C.success} onPress={next} />
+                {skipQuest && (
+                  <View>
+                    <Button title="Skip for now" variant="ghost" color={C.inkSoft} onPress={next} />
+                    <Txt v="small" color={C.inkSoft} center>You’ll get a quest to do it later, for {skipQuest.xp} XP.</Txt>
+                  </View>
+                )}
+              </>
             )}
           </View>
         </View>
@@ -487,6 +518,34 @@ function Welcome() {
         <Txt v="h3" color="#FFE3D6" center style={{ marginTop: S.sm }}>Consistency outlives talent.</Txt>
       </Rise>
     </View>
+  );
+}
+
+const NO_NUDGES: Partial<Record<ReminderStatus, { title: string; body: string }>> = {
+  'needs-install': {
+    title: 'Nudges live on your home screen',
+    body: supabase
+      ? 'iPhones only allow them from the home-screen app, and that app starts empty. Create an account and confirm your email, then sign in there. Your answers come with you.'
+      : 'iPhones only allow them from the home-screen app. It starts empty, so you’d answer these questions again there.',
+  },
+  blocked: { title: 'No nudges, no problem', body: 'Your browser is set to block them. If you change your mind, allow notifications for RunnX, then look in Settings.' },
+  unsupported: { title: 'You’re all set', body: 'This browser can’t show nudges, so RunnX will wait quietly until you open it.' },
+  offline: { title: 'We’ll try that again later', body: 'RunnX couldn’t connect to check nudges. You’ll find them in Settings whenever you like.' },
+};
+
+/** The last question. Where nudges can't work, it says why instead of asking. */
+function NudgeAsk({ status, example, simple }: { status: ReminderStatus; example: string; simple: boolean }) {
+  const no = NO_NUDGES[status];
+  return (
+    <Rise style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+      <RunningFlame size={130} />
+      <Txt v="h1" center style={{ marginTop: S.xl }}>{no?.title ?? (simple ? 'Want a friendly nudge?' : 'Want a nudge on run days?')}</Txt>
+      <Txt v="body" center color={C.inkSoft} style={{ marginTop: S.sm }}>{no?.body ?? `${example} Four a week at most, and quiet when you’re injured.`}</Txt>
+      {status === 'not-connected' && (
+        <Txt v="small" center color={C.inkSoft} style={{ marginTop: S.md, fontFamily: F.bold }}>Nudges aren’t switched on in RunnX yet, so nothing will arrive for now. Say yes and we’ll remember it.</Txt>
+      )}
+      {!no && <View style={{ marginTop: S.lg }}><NudgeInfo /></View>}
+    </Rise>
   );
 }
 
@@ -527,16 +586,27 @@ function Pill2({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Everyone else builds their own first week, with the guardrails checking live. */
-function FirstWeek({ sizing, goal, days, firstWeek, onChange }: { sizing: Sizing; goal: Goal; days: number[]; firstWeek: OnboardingAnswers['firstWeek']; onChange: (w: OnboardingAnswers['firstWeek']) => void }) {
-  const start = mondayOf(todayISO());
+/** Signing up on a weekend: planning starts on next week, and this week stays open. */
+const WEEKEND = 5;
+
+/** Everyone else builds their own first weeks, with the guardrails checking live. */
+function FirstWeek({ sizing, goal, firstWeek, onChange }: { sizing: Sizing; goal: Goal; firstWeek: OnboardingAnswers['firstWeek']; onChange: (w: OnboardingAnswers['firstWeek']) => void }) {
+  const today = todayISO();
+  const start = mondayOf(today);
+  const daysLeft = 7 - weekday(today);
+  const late = weekday(today) >= WEEKEND;
+  const [week, setWeek] = useState<0 | 1>(late ? 1 : 0);
   const experience = sizing.experience;
   const plan = useMemo(() => {
     let p = createBlock({ runner: sizing, goal, startDate: start });
-    for (const r of firstWeek) p = addWorkout(p, 0, addDays(start, r.day), r.type, r.range ?? defaultRange(r.type, sizing, goal), goal, r.variant);
+    for (const r of firstWeek) {
+      const w = r.week ?? 0;
+      p = addWorkout(p, w, addDays(p.weeks[w].startDate, r.day), r.type, r.range ?? defaultRange(r.type, sizing, goal), goal, r.variant);
+    }
     return p;
   }, [sizing, goal, start, firstWeek]);
   const mode = experience === 'lots' ? 'self-planner' : 'improver';
+  const isRun = (w: PlannedWorkout) => (r: OnboardingAnswers['firstWeek'][number]) => (r.week ?? 0) === w.weekIndex && r.day === weekday(w.date) && r.type === w.type;
   return (
     <View>
       <Rise>
@@ -545,24 +615,48 @@ function FirstWeek({ sizing, goal, days, firstWeek, onChange }: { sizing: Sizing
         <Txt v="body" color={C.inkSoft} style={{ marginTop: 6, marginBottom: S.lg }}>
           Tap a day to add a run. RunnX checks each choice and tells you why. You can change all of it later.
         </Txt>
+        {late && <View style={{ flexDirection: 'row', backgroundColor: C.line, borderRadius: R.md, padding: 4, marginBottom: S.md }}>
+          {([0, 1] as const).map((w) => {
+            const count = firstWeek.filter((r) => (r.week ?? 0) === w).length;
+            const from = addDays(start, w * 7);
+            return (
+              <Pressable key={w} style={{ flex: 1 }} onPress={() => { tap(); setWeek(w); }} accessibilityRole="tab" accessibilityState={{ selected: week === w }}>
+                <View style={{ paddingVertical: S.sm, borderRadius: 12, alignItems: 'center', gap: 2, backgroundColor: week === w ? '#fff' : 'transparent' }}>
+                  <Txt v="label" color={week === w ? C.ink : C.inkSoft}>{w === 0 ? 'This week' : 'Next week'}</Txt>
+                  <Txt v="tiny" color={count ? C.brand : C.inkSoft}>{count ? `${count} run${count > 1 ? 's' : ''}` : `${prettyDate(from)} – ${prettyDate(addDays(from, 6))}`}</Txt>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>}
+        {late && (
+          <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', backgroundColor: C.xpTint, borderRadius: R.md, padding: S.md, marginBottom: S.lg }}>
+            <Icon name="calendar" size={20} color={C.xp} />
+            <Txt v="small" color={C.xp} style={{ flex: 1, fontFamily: F.bold }}>
+              {week === 1
+                ? `${daysLeft === 1 ? 'Today is the last day of this week' : `Only ${daysLeft} days left this week`}, so we start with next week. Want to run before then? Switch to This week and plan both.`
+                : `${daysLeft === 1 ? 'Just today is left' : `${daysLeft} days left`} this week. Add a run if you like, then plan next week too.`}
+            </Txt>
+          </View>
+        )}
       </Rise>
       <WeekBuilder
-        input={{ plan, goal, runner: { experience, mode }, runs: [] }}
-        weekIndex={0}
-        today="0000-00-00"
+        input={{ plan, goal, runner: { ...sizing, mode }, runs: [] }}
+        weekIndex={week}
+        today={today}
         stage={5}
         sizing={sizing}
-        preferredDays={days}
-        onAdd={(date, type, range, variant) => onChange([...firstWeek, { day: weekday(date), type, range, variant }])}
+        preferredDays={goal.habit.days}
+        onAdd={(date, type, range, variant) => onChange([...firstWeek, { day: weekday(date), week, type, range, variant }])}
         onFix={(f, fix) => {
           const w = plan.workouts.find((x) => x.id === f.workoutId);
           if (!w) return;
-          const same = (r: OnboardingAnswers['firstWeek'][number]) => r.day === weekday(w.date) && r.type === w.type;
+          const same = isRun(w);
           if (fix === 'remove') onChange(firstWeek.filter((r) => !same(r)));
-          if (fix === 'easy') onChange(firstWeek.map((r) => (same(r) ? { day: r.day, type: 'easy' } : r)));
-          if (fix === 'shorten' && f.maxMinutes) onChange(firstWeek.map((r) => (same(r) ? { ...r, range: capRange(w.range, f.maxMinutes!) } : r)));
+          if (fix === 'easy') onChange(firstWeek.map((r) => (same(r) ? { day: r.day, week: r.week, type: 'easy' } : r)));
+          if (fix === 'shorten' && f.maxMinutes) onChange(firstWeek.map((r) => (same(r) ? { ...r, range: capRange(w.range, f.maxMinutes!), variant: undefined } : r)));
         }}
-        onRemove={(w) => onChange(firstWeek.filter((r) => !(r.day === weekday(w.date) && r.type === w.type)))}
+        onRemove={(w) => onChange(firstWeek.filter((r) => !isRun(w)(r)))}
       />
     </View>
   );

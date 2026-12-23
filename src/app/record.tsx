@@ -1,204 +1,428 @@
 /**
- * Recorder: in-app run recording that guides the runner through a structured
- * workout step by step.
- *
- * Skeleton note: GPS is simulated here so the flow can be tried anywhere.
- * The real recorder swaps `useSimulatedGps` for expo-location (foreground +
- * background updates) and saves the run to Apple Health / Health Connect.
+ * Recorder: gets GPS ready, records the run in a view that suits the workout,
+ * and saves it. The run itself lives in state/liveRun.ts, so leaving this
+ * screen or reloading never loses it.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CATALOG, expandSteps, stepSeconds } from '@/domain/catalog';
-import type { PlannedWorkout, WorkoutStep } from '@/domain/types';
+import { saveRoute } from '@/data/routes';
+import { CATALOG, expandSteps, formatRange } from '@/domain/catalog';
+import { toISO } from '@/domain/dates';
+import { formatDuration } from '@/domain/raceReview';
+import { amountText, layoutOf, rangeValue, type LiveRun, type RunSetup } from '@/domain/recorder';
+import { fullTrack } from '@/domain/runMath';
+import { HAS_SOUND, playCue, unlockCues } from '@/lib/cues';
+import { gpsPermission, openGpsSettings } from '@/lib/location';
+import { clearRun, elapsedMs, nextStep, pauseRun, resumeRun, signalOf, startRun, turnOffGps, turnOnGps, useLiveRun, wrapUp, type Gps } from '@/state/liveRun';
 import { useStore } from '@/state/store';
-import { CloseButton } from '@/ui/chrome';
-import { Ring, WorkoutChart } from '@/ui/graphics';
-import { Button, Icon, Pill, Txt, tap } from '@/ui/kit';
+import { CloseButton, Sheet } from '@/ui/chrome';
+import { TypeBadge } from '@/ui/graphics';
+import { Button, Icon, Pill, Rise, Txt, tap } from '@/ui/kit';
+import { CueBanner, DIM, FreeView, HoldToFinish, LiveNote, RaceView, RangeView, SignalPill, StepsChart, StepsView, stepColor } from '@/ui/recordViews';
 import { C, F, R, S, shade } from '@/ui/theme';
 
-const PACE_BY_INTENSITY = [0, 600, 375, 330, 285, 260]; // sec per km
+const WEB = Platform.OS === 'web';
+const TIPS_KEY = 'runnx/recorder/screenTip';
+const SOUND_KEY = 'runnx/recorder/sound';
 
-function fmt(sec: number) {
-  const s = Math.max(0, Math.round(sec));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+function useNow(everyMs: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), everyMs);
+    return () => clearInterval(t);
+  }, [everyMs]);
+  return now;
 }
 
-function fmtPace(secPerKm: number) {
-  if (!secPerKm || !Number.isFinite(secPerKm)) return '–:––';
-  return `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, '0')}`;
+/** A yes/no remembered on this device. null while it loads. */
+function useFlag(key: string): [boolean | null, (on: boolean) => void] {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    AsyncStorage.getItem(key).then((v) => setOn(v === '1')).catch(() => setOn(false));
+  }, [key]);
+  return [on, (next) => { setOn(next); AsyncStorage.setItem(key, next ? '1' : '0').catch(() => {}); }];
 }
+
+const leave = () => (router.canGoBack() ? router.back() : router.replace('/today'));
 
 export default function Record() {
   const { id, showup, free } = useLocalSearchParams<{ id?: string; showup?: string; free?: string }>();
   const { state, dispatch } = useStore();
+  const { loaded, run, gps, screenStaysOn } = useLiveRun();
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const planned = state.plan?.workouts.find((w) => w.id === id);
-  const workout: PlannedWorkout | undefined = useMemo(() => {
-    // A free run: any length, finish whenever you like. This is how absolute beginners run.
-    if (free) return { id: 'free', weekIndex: 0, date: '', type: 'easy', title: 'Free run', purpose: '', range: { min: 10, max: 60, unit: 'min' }, steps: [{ kind: 'run', label: 'Any pace, any length', value: 60, unit: 'min', intensity: 2 }], syncStatus: 'local' };
-    if (!planned) return undefined;
-    if (showup) return { ...planned, type: 'showup', title: 'Just show up', range: { min: 10, max: 10, unit: 'min' }, steps: [{ kind: 'run', label: 'Any pace you like', value: 10, unit: 'min', intensity: 1 }] };
-    return planned;
-  }, [planned, showup, free]);
+  const raceDate = state.goal.race?.date;
 
-  const steps = useMemo<WorkoutStep[]>(() => (workout ? expandSteps(workout.steps) : []), [workout]);
-  const [running, setRunning] = useState(true);
-  const [speed, setSpeed] = useState(1);
-  const [elapsed, setElapsed] = useState(0);
-  const [dist, setDist] = useState(0);
-  const lens = useMemo(() => steps.map((s) => stepSeconds(s, PACE_BY_INTENSITY[s.intensity])), [steps]);
-  // Where we are: the step and the seconds into it. Advanced by the GPS tick.
-  const [pos, setPos] = useState({ idx: 0, el: 0 });
-  const stepIdx = pos.idx;
-  const stepElapsed = pos.el;
-  const last = useRef(0);
+  const setup = useMemo<RunSetup | null>(() => {
+    if (showup) return { workoutId: planned?.id, showUp: true, type: 'showup', title: 'Just show up', range: { min: 10, max: 10, unit: 'min' }, steps: [{ kind: 'run', label: 'Any pace you like', value: 10, unit: 'min', intensity: 1 }] };
+    if (planned) return { workoutId: planned.id, type: planned.type, title: planned.title, range: planned.range, steps: expandSteps(planned.steps), isRace: planned.type === 'timetrial' && planned.date === raceDate };
+    return free ? { free: true, type: 'easy', title: 'Free run', steps: [{ kind: 'run', label: 'Any pace, any length', value: 60, unit: 'min', intensity: 2 }] } : null;
+  }, [planned, showup, free, raceDate]);
 
-  const step = steps[Math.min(stepIdx, steps.length - 1)];
-  const stepLen = step ? stepSeconds(step, PACE_BY_INTENSITY[step.intensity]) : 1;
-  const pace = step ? PACE_BY_INTENSITY[step.intensity] : 360;
-
-  // Simulated GPS tick.
+  // Closed between saving and clearing: the run is already in the log.
+  const alreadySaved = !!run && state.runs.some((r) => r.id === run.id);
   useEffect(() => {
-    last.current = Date.now();
-    if (!running) return;
-    const t = setInterval(() => {
-      const now = Date.now();
-      const dt = ((now - last.current) / 1000) * speed;
-      last.current = now;
-      setElapsed((e) => e + dt);
-      setDist((x) => x + dt / pace);
-      setPos((p) => {
-        const el = p.el + dt;
-        return el >= lens[p.idx] && p.idx < lens.length - 1 ? { idx: p.idx + 1, el: 0 } : { idx: p.idx, el };
-      });
-    }, 250);
-    return () => clearInterval(t);
-  }, [running, speed, pace, lens]);
+    if (alreadySaved && !saving) clearRun();
+  }, [alreadySaved, saving]);
 
-  // Advance through steps.
-  useEffect(() => {
-    if (stepIdx > 0) tap('success');
-  }, [stepIdx]);
+  const save = async (typedKm?: number) => {
+    if (savingRef.current) return;
+    const done = wrapUp();
+    if (!done) return;
+    savingRef.current = true;
+    setSaving(true);
+    const { run: r, summary, route } = done;
+    const { distanceKm, durationMin, ...details } = summary;
+    const hasRoute = !!route && (await saveRoute(r.id, route));
+    dispatch({
+      type: 'finishRun',
+      id: r.id,
+      workoutId: r.free ? 'unplanned' : r.workoutId,
+      distanceKm: typedKm ?? distanceKm,
+      durationMin,
+      source: 'app',
+      showUp: r.showUp,
+      date: toISO(new Date(r.startedAt)),
+      details: { ...details, startedAt: new Date(r.startedAt).toISOString(), hasRoute: hasRoute || undefined, isRace: r.isRace || undefined },
+    });
+    clearRun();
+    router.replace('/complete');
+  };
+  const discard = () => {
+    setSaving(true);
+    clearRun();
+    leave();
+  };
 
-  const allDone = stepIdx >= steps.length - 1 && stepElapsed >= stepLen;
-
-  const pulse = useSharedValue(1);
-  useEffect(() => {
-    pulse.value = running ? withRepeat(withSequence(withTiming(1.12, { duration: 800 }), withTiming(1, { duration: 800 })), -1) : withTiming(1);
-  }, [running, pulse]);
-  const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }], opacity: 2 - pulse.value }));
-
-  if (!workout || !step) {
+  if (!loaded || saving || alreadySaved) return <View style={{ flex: 1, backgroundColor: C.night }} />;
+  if (run?.recovered) return <Recovered run={run} onSave={() => save()} onDiscard={discard} />;
+  if (run) return <Recording run={run} gps={gps} screenStaysOn={screenStaysOn} onSave={save} onDiscard={discard} />;
+  if (!setup) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: C.night, alignItems: 'center', justifyContent: 'center' }}>
-        <Txt v="h2" color="#fff">No workout to record</Txt>
-        <Button title="Back" onPress={() => router.back()} style={{ marginTop: S.lg }} />
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.night, alignItems: 'center', justifyContent: 'center', padding: S.xl }}>
+        <Txt v="h2" color="#fff" center>This run isn’t in your plan any more</Txt>
+        <Button title="Start a free run" color={C.success} onPress={() => router.replace('/record?free=1')} style={{ marginTop: S.lg, alignSelf: 'stretch' }} />
+        <Button title="Back" variant="ghost" color={DIM} onPress={leave} style={{ marginTop: S.sm }} />
       </SafeAreaView>
     );
   }
+  return <GetReady setup={setup} gps={gps} />;
+}
 
-  const m = CATALOG[workout.type];
-  const accent = step.intensity >= 3 ? m.color : step.kind === 'walk' || step.kind === 'recover' ? '#94A3B8' : C.success;
+const frame = { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' } as const;
 
-  const finish = () => {
-    dispatch({
-      type: 'finishRun',
-      workoutId: planned?.id,
-      distanceKm: Math.round(dist * 100) / 100,
-      durationMin: Math.max(1, Math.round(elapsed / 60)),
-      source: 'app',
-      showUp: !!showup,
-    });
-    router.replace('/complete');
+function GetReady({ setup, gps }: { setup: RunSetup; gps: Gps }) {
+  const now = useNow(1000);
+  const [count, setCount] = useState<number | null>(null);
+  const [withGps, setWithGps] = useState(true);
+  const [tipSeen, setTipSeen] = useFlag(TIPS_KEY);
+  const [help, setHelp] = useState(false);
+  const signal = signalOf(gps, now);
+  const m = CATALOG[setup.type];
+
+  // Already allowed: start looking right away, so GPS is settled by the time they run.
+  useEffect(() => {
+    let left = false;
+    gpsPermission().then((p) => { if (p === 'granted' && !left) turnOnGps(); }).catch(() => {});
+    return () => {
+      left = true;
+      turnOffGps();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (count === null) return;
+    const t = setTimeout(() => {
+      if (count > 1) {
+        tap();
+        setCount(count - 1);
+      } else startRun(setup, withGps);
+    }, 800);
+    return () => clearTimeout(t);
+  }, [count, setup, withGps]);
+
+  const go = (useGps: boolean) => {
+    unlockCues();
+    setWithGps(useGps);
+    setCount(3);
   };
+  const ready = signal === 'good' || signal === 'weak' || signal === 'searching';
+  const blocked = signal === 'denied' || signal === 'unavailable';
+
+  if (count !== null) {
+    return (
+      <Pressable accessibilityLabel="Start now" onPress={() => startRun(setup, withGps)} style={{ flex: 1, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center' }}>
+        <Animated.View key={count} entering={ZoomIn.duration(260)}>
+          <Txt v="display" color="#fff" style={{ fontSize: 170, lineHeight: 190 }}>{count}</Txt>
+        </Animated.View>
+        <Txt v="h3" color="rgba(255,255,255,0.9)">Tap to skip the countdown</Txt>
+      </Pressable>
+    );
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.night }}>
-      <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <CloseButton icon="chevron-down" color="#A5A3C8" onPress={() => router.back()} />
-          <Txt v="h3" color="#fff">{workout.title}</Txt>
-          <Pressable onPress={() => { tap(); setSpeed((s) => (s === 1 ? 30 : 1)); }}>
-            <Pill icon="flash" text={speed === 1 ? 'GPS (demo)' : 'Demo ×30'} color={speed === 1 ? '#A5A3C8' : '#FFD66B'} tint={C.nightSoft} />
-          </Pressable>
-        </View>
-
-        <View style={{ marginTop: S.xl, backgroundColor: C.nightSoft, borderRadius: R.lg, padding: S.md }}>
-          <WorkoutChart workout={workout} activeIndex={stepIdx} height={44} dark />
-          <Txt v="tiny" color="#A5A3C8" style={{ marginTop: S.sm }}>
-            STEP {stepIdx + 1} OF {steps.length}
-          </Txt>
-        </View>
-
-        <View style={{ alignItems: 'center', marginTop: S.xl }}>
-          <View style={{ alignItems: 'center', justifyContent: 'center' }}>
-            <Animated.View style={[{ position: 'absolute', width: 236, height: 236, borderRadius: 118, borderWidth: 3, borderColor: accent }, pulseStyle]} />
-            <Ring size={220} stroke={16} value={stepElapsed / stepLen} color={accent} track={C.nightSoft}>
-              <Txt v="label" color={accent}>{step.kind === 'warmup' ? 'Warm-up' : step.kind === 'cooldown' ? 'Cool-down' : step.kind === 'recover' ? 'Recover' : step.kind === 'walk' ? 'Walk' : 'Run'}</Txt>
-              <Txt v="display" color="#fff" style={{ fontSize: 48, lineHeight: 54 }}>{fmt(stepLen - stepElapsed)}</Txt>
-              <Txt v="small" color="#C9C7E6" center style={{ maxWidth: 160 }}>{step.label}</Txt>
-            </Ring>
+      <View style={frame}>
+        <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <CloseButton icon="chevron-down" color={DIM} onPress={leave} />
+            <Pressable accessibilityRole="button" accessibilityLabel="How GPS works" hitSlop={12} onPress={() => { tap(); setHelp(true); }}>
+              <Icon name="information-circle-outline" size={26} color={DIM} />
+            </Pressable>
+          </View>
+          <Rise style={{ alignItems: 'center', gap: S.sm }}>
+            <TypeBadge type={setup.type} size={72} />
+            <Txt v="h1" color="#fff" center>{setup.title}</Txt>
+            <Txt v="body" color={DIM} center>{setup.range ? formatRange(setup.range) : 'Any pace, any length. Stop when you like.'}</Txt>
+          </Rise>
+          {setup.steps.length > 1 && <Steps setup={setup} />}
+          <GpsCard signal={signal} acc={gps.acc} />
+          {WEB && tipSeen === false && (
+            <Rise style={{ backgroundColor: C.nightSoft, borderRadius: R.lg, padding: S.lg, gap: S.sm }}>
+              <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
+                <Icon name="phone-portrait" size={24} color="#FFD66B" />
+                <Txt v="h3" color="#fff" style={{ flex: 1 }}>Keep RunnX open while you run</Txt>
+              </View>
+              <Txt v="small" color={DIM}>This version lives in your browser, and phones stop browsers when the screen locks or you switch apps. RunnX tries to keep the screen on. If it does go dark, your time is safe but the route gets a gap.</Txt>
+              <Button title="Got it" size="md" color={C.xp} onPress={() => setTipSeen(true)} style={{ alignSelf: 'flex-start' }} />
+            </Rise>
+          )}
+        </ScrollView>
+        <View style={{ padding: S.lg, gap: S.xs }}>
+          {ready ? (
+            <Button title={signal === 'good' ? 'Start' : 'Start without waiting'} icon="play" color={signal === 'good' ? C.success : C.xp} onPress={() => go(true)} />
+          ) : (
+            <Button title={blocked ? 'Try GPS again' : 'Turn on GPS'} icon="locate" color={C.success} onPress={() => { unlockCues(); turnOnGps(); }} />
+          )}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-around', flexWrap: 'wrap' }}>
+            <Button title="Time only" icon="time" variant="ghost" color={DIM} onPress={() => go(false)} />
+            <Button title="Log by hand" icon="create" variant="ghost" color={DIM} onPress={() => router.replace(setup.workoutId ? `/log?workoutId=${setup.workoutId}` : '/log')} />
           </View>
         </View>
-
-        <View style={{ flexDirection: 'row', marginTop: S.xl }}>
-          <Big label="TIME" value={fmt(elapsed)} />
-          <Big label="KM" value={dist.toFixed(2)} />
-          <Big label="PACE /KM" value={fmtPace(pace)} />
-        </View>
-
-        {steps[stepIdx + 1] && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, marginTop: S.lg, alignSelf: 'center' }}>
-            <Icon name="arrow-forward" size={16} color="#A5A3C8" />
-            <Txt v="small" color="#A5A3C8">Next: {steps[stepIdx + 1].label}</Txt>
-          </View>
-        )}
-
-        <View style={{ flex: 1 }} />
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' }}>
-          <RoundButton icon="play-skip-forward" label="Skip step" onPress={() => setPos((p) => ({ idx: Math.min(steps.length - 1, p.idx + 1), el: 0 }))} />
-          <Pressable
-            onPress={() => { tap('medium'); setRunning((r) => !r); }}
-            style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: shade(running ? C.brand : C.success, 0.2), paddingBottom: 6 }}>
-            <View style={{ flex: 1, borderRadius: 46, backgroundColor: running ? C.brand : C.success, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name={running ? 'pause' : 'play'} size={42} color="#fff" />
-            </View>
-          </Pressable>
-          <RoundButton icon="stop" label="Finish" onPress={finish} color={allDone ? C.success : undefined} />
-        </View>
-        {allDone && (
-          <View style={{ marginTop: S.lg }}>
-            <Button title="Workout complete, finish" color={C.success} onPress={finish} />
-          </View>
-        )}
       </View>
+      <GpsHelp visible={help} onClose={() => setHelp(false)} />
     </SafeAreaView>
   );
 }
 
-function Big({ label, value }: { label: string; value: string }) {
+function Steps({ setup }: { setup: RunSetup }) {
+  const rows: { key: number; label: string; amount: string; times: number; color: string }[] = [];
+  setup.steps.forEach((s, i) => {
+    const amount = amountText(s);
+    const seen = rows.find((r) => r.label === s.label && r.amount === amount);
+    if (seen) seen.times++;
+    else rows.push({ key: i, label: s.label, amount, times: 1, color: stepColor(s.kind, setup.type) });
+  });
   return (
-    <View style={{ flex: 1, alignItems: 'center' }}>
-      <Txt v="h1" color="#fff" style={{ fontFamily: F.black }}>{value}</Txt>
-      <Txt v="tiny" color="#A5A3C8">{label}</Txt>
+    <View style={{ backgroundColor: C.nightSoft, borderRadius: R.lg, padding: S.lg, gap: S.sm }}>
+      <StepsChart run={{ ...setup, id: '', steps: setup.steps } as LiveRun} />
+      {rows.map((r) => (
+        <View key={r.key} style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: r.color }} />
+          <Txt v="small" color="#fff" style={{ flex: 1 }}>{r.label}</Txt>
+          <Txt v="small" color={DIM} style={{ fontFamily: F.bold }}>{r.times > 1 ? `${r.times} × ` : ''}{r.amount}</Txt>
+        </View>
+      ))}
     </View>
   );
 }
 
-function RoundButton({ icon, label, onPress, color }: { icon: string; label: string; onPress: () => void; color?: string }) {
+function GpsCard({ signal, acc }: { signal: ReturnType<typeof signalOf>; acc?: number }) {
+  const denied = WEB
+    ? 'Location is blocked for RunnX. On iPhone: Settings, Privacy & Security, Location Services, then Safari Websites. On Android: the lock icon by the address, or the app’s site settings. Then try again.'
+    : 'Location is blocked for RunnX. Turn it on in your phone’s settings, then come back.';
+  const [icon, title, text, color] = {
+    off: ['navigate-circle', 'Measure this run with GPS?', 'RunnX uses your location to work out distance and pace. Your route stays on this phone.', '#7DD3FC'],
+    denied: ['close-circle', 'GPS isn’t allowed', denied, '#FCA5A5'],
+    unavailable: ['close-circle', 'No GPS on this device', 'You can still run on time, or add the distance yourself afterwards.', '#FCA5A5'],
+    searching: ['search', 'Looking for GPS', 'Open sky helps. Give it a few seconds, or start now and distance begins when GPS does.', '#FFD66B'],
+    weak: ['cellular-outline', 'Weak signal', `${acc === undefined ? 'Your device hasn’t reported how precise its location is.' : `Your position is only known to about ${Math.round(acc)} m.`} Open sky helps. On iPhone, check that Precise Location is on.`, '#FFD66B'],
+    good: ['checkmark-circle', 'GPS is ready', `Accurate to about ${Math.max(1, Math.round(acc ?? 0))} m. Off you go!`, '#86EFAC'],
+  }[signal];
   return (
-    <Pressable onPress={() => { tap(); onPress(); }} style={{ alignItems: 'center', gap: 6 }}>
-      <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: color ?? C.nightSoft, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={icon} size={26} color="#fff" />
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: S.md, backgroundColor: C.nightSoft, borderRadius: R.lg, padding: S.lg }}>
+      <Icon name={icon} size={28} color={color} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt v="h3" color="#fff">{title}</Txt>
+        <Txt v="small" color={DIM}>{text}</Txt>
+        {signal === 'denied' && openGpsSettings && <Button title="Open settings" size="md" color={C.xp} onPress={openGpsSettings} style={{ alignSelf: 'flex-start', marginTop: S.sm }} />}
       </View>
-      <Txt v="tiny" color="#A5A3C8">{label}</Txt>
+    </View>
+  );
+}
+
+function GpsHelp({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  if (!visible) return null;
+  return (
+    <Sheet visible onClose={onClose} title="How RunnX measures your run">
+      <View style={{ gap: S.lg }}>
+        {[
+          ['locate', 'What', 'Your phone reports where you are about once a second. RunnX smooths out the wobble, ignores impossible jumps and adds up the rest.'],
+          ['help-circle', 'Why it can be off', 'Tall buildings, trees and tight corners bend GPS. A few percent either way is normal, on watches too. Climb only shows when your phone measures height precisely.'],
+          ['footsteps', 'How to help it', 'Wait for “GPS is ready” before you start, and carry your phone on your arm or in a top pocket.'],
+        ].map(([icon, title, text]) => (
+          <View key={title} style={{ flexDirection: 'row', gap: S.md }}>
+            <Icon name={icon} size={24} color={C.xp} />
+            <View style={{ flex: 1 }}>
+              <Txt v="h3">{title}</Txt>
+              <Txt v="small" color={C.inkSoft}>{text}</Txt>
+            </View>
+          </View>
+        ))}
+      </View>
+    </Sheet>
+  );
+}
+
+const SHORT_MS = 2 * 60000;
+
+function Recording({ run, gps, screenStaysOn, onSave, onDiscard }: { run: LiveRun; gps: Gps; screenStaysOn: boolean; onSave: (km?: number) => void; onDiscard: () => void }) {
+  const now = useNow(500);
+  const [ending, setEnding] = useState(false);
+  const [muted, setMuted] = useFlag(SOUND_KEY);
+  const signal = run.gps ? signalOf(gps, now) : 'off';
+  const track = fullTrack(run.tracker, now);
+  const stepIndex = run.marks.length - 1;
+  const step = run.steps[stepIndex];
+  const layout = layoutOf(run, stepIndex);
+  const paused = run.tracker.runningSince === undefined;
+  const hasNext = run.steps.length > 1 && stepIndex < run.steps.length - 1;
+  const Body = { free: FreeView, range: RangeView, steps: StepsView, race: RaceView }[layout];
+
+  const cue = run.cue;
+  const [firstCue] = useState(cue?.n ?? 0);
+  const freshCue = cue && cue.n > firstCue ? cue : null;
+  const cueN = freshCue?.n;
+  const cueKind = freshCue?.kind;
+  useEffect(() => {
+    if (cueN) playCue(cueKind === 'step' ? 'step' : 'done', !muted);
+    // Muting shouldn't replay the last cue.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cueN, cueKind]);
+
+  // Too short, or nothing measured: ask before saving.
+  const needsAsking = elapsedMs(run, now) < SHORT_MS || run.tracker.dist < 50;
+
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.night }}>
+      <View style={frame}>
+        {freshCue && <CueBanner key={freshCue.n} cue={freshCue} color={freshCue.kind === 'step' ? stepColor(step.kind, run.type) : C.success} />}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: S.lg, paddingTop: S.lg, gap: S.sm }}>
+          <SignalPill signal={signal} />
+          <Txt v="h3" color="#fff" center numberOfLines={1} style={{ flex: 1 }}>{run.title}</Txt>
+          {HAS_SOUND && run.steps.length > 1 ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Turn step sounds on' : 'Turn step sounds off'} hitSlop={12} onPress={() => { unlockCues(); setMuted(!muted); }} style={{ width: 40, alignItems: 'flex-end' }}>
+              <Icon name={muted ? 'volume-mute' : 'volume-high'} size={24} color={DIM} />
+            </Pressable>
+          ) : (
+            <View style={{ width: 40 }} />
+          )}
+        </View>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: S.lg, gap: S.lg }} showsVerticalScrollIndicator={false}>
+          <Body run={run} track={track} now={now} />
+          <LiveNote run={run} signal={signal} now={now} />
+          {!screenStaysOn && !paused && (
+            <Txt v="tiny" color={DIM} center>Your phone won’t let RunnX keep the screen on. Set auto-lock to Never for this run.</Txt>
+          )}
+        </ScrollView>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', padding: S.lg, paddingTop: S.sm }}>
+          {hasNext ? (
+            <Pressable accessibilityRole="button" onPress={() => { tap(); nextStep(); }} style={{ alignItems: 'center', gap: 6, width: 92 }}>
+              <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: C.nightSoft, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="play-skip-forward" size={26} color="#fff" />
+              </View>
+              <Txt v="tiny" color={DIM}>Next step</Txt>
+            </Pressable>
+          ) : (
+            <View style={{ width: 92 }} />
+          )}
+          <BigToggle paused={paused} />
+          <HoldToFinish color={run.goalReached ? C.success : undefined} onHold={() => (needsAsking ? setEnding(true) : onSave())} onTap={() => setEnding(true)} />
+        </View>
+      </View>
+      {ending && <FinishSheet run={run} now={now} onClose={() => setEnding(false)} onSave={onSave} onDiscard={onDiscard} />}
+    </SafeAreaView>
+  );
+}
+
+function BigToggle({ paused }: { paused: boolean }) {
+  const color = paused ? C.success : C.brand;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={paused ? 'Resume' : 'Pause'}
+      onPress={() => { tap('medium'); unlockCues(); (paused ? resumeRun : pauseRun)(); }}
+      style={{ alignItems: 'center', gap: 6 }}>
+      <View style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: shade(color, 0.2), paddingBottom: 6 }}>
+        <View style={{ flex: 1, borderRadius: 46, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={paused ? 'play' : 'pause'} size={42} color="#fff" />
+        </View>
+      </View>
+      <Txt v="tiny" color={paused ? '#86EFAC' : DIM}>{paused ? 'Paused. Tap to go on' : 'Pause'}</Txt>
     </Pressable>
+  );
+}
+
+const parseKm = (text: string) => {
+  const km = Math.round(parseFloat(text.replace(',', '.')) * 100) / 100;
+  return km > 0 && km <= 200 ? km : undefined;
+};
+
+function FinishSheet({ run, now, onClose, onSave, onDiscard }: { run: LiveRun; now: number; onClose: () => void; onSave: (km?: number) => void; onDiscard: () => void }) {
+  const [sure, setSure] = useState(false);
+  const [text, setText] = useState('');
+  const ms = elapsedMs(run, now);
+  const noDistance = run.tracker.dist < 50;
+  const short = ms < SHORT_MS;
+  const value = rangeValue(run, now);
+  const early = run.range && !run.showUp && !short && value > 0 && value < run.range.min * 0.95;
+  return (
+    <Sheet visible onClose={onClose} title={short ? 'That was a quick one' : 'Finish this run?'}>
+      <View style={{ gap: S.md }}>
+        <Txt v="body" color={C.inkSoft}>
+          {formatDuration(ms / 1000)}{noDistance ? '' : ` · ${(run.tracker.dist / 1000).toFixed(2)} km`}
+          {short ? '. Started by accident? You can throw it away.' : early ? `. The plan was ${formatRange(run.range!)}. Stopping early is fine, and what you did counts.` : '. Nice work.'}
+        </Txt>
+        {noDistance && !short && (
+          <View style={{ gap: S.xs }}>
+            <Txt v="h3">How far was it?</Txt>
+            <TextInput accessibilityLabel="Distance in km" value={text} onChangeText={setText} keyboardType="decimal-pad" placeholder="km, if you know" placeholderTextColor={C.muted} style={{ fontFamily: F.bold, fontSize: 18, color: C.ink, borderWidth: 2, borderColor: C.line, borderRadius: R.md, padding: S.md }} />
+          </View>
+        )}
+        <Button title="Save run" icon="checkmark" color={C.success} onPress={() => onSave(noDistance ? parseKm(text) : undefined)} />
+        <Button title="Keep going" variant="outline" color={C.xp} onPress={onClose} />
+        <Button title={sure ? 'Tap again to throw it away' : 'Discard run'} icon="trash" variant="ghost" color={C.danger} onPress={() => (sure ? onDiscard() : setSure(true))} />
+      </View>
+    </Sheet>
+  );
+}
+
+function Recovered({ run, onSave, onDiscard }: { run: LiveRun; onSave: () => void; onDiscard: () => void }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.night }}>
+      <View style={[frame, { padding: S.xl, justifyContent: 'center', gap: S.lg }]}>
+        <View style={{ alignItems: 'center', gap: S.md }}>
+          <Icon name="shield-checkmark" size={64} color={C.success} />
+          <Txt v="h1" color="#fff" center>Your run is safe</Txt>
+          <Txt v="body" color={DIM} center>
+            RunnX was closed during “{run.title}”. We kept everything up to {new Date(run.savedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}.
+          </Txt>
+          <View style={{ flexDirection: 'row', gap: S.sm }}>
+            <Pill icon="time" text={formatDuration(elapsedMs(run, run.savedAt) / 1000)} color="#fff" tint={C.nightSoft} />
+            <Pill icon="footsteps" text={`${(run.tracker.dist / 1000).toFixed(2)} km`} color="#fff" tint={C.nightSoft} />
+          </View>
+        </View>
+        <Button title="Save it as it is" icon="checkmark" color={C.success} onPress={onSave} />
+        <Button title="Carry on running" icon="play" color={C.xp} onPress={() => { unlockCues(); resumeRun(); }} />
+        <Button title={sure ? 'Tap again to throw it away' : 'Discard run'} variant="ghost" color="#FCA5A5" onPress={() => (sure ? onDiscard() : setSure(true))} />
+      </View>
+    </SafeAreaView>
   );
 }

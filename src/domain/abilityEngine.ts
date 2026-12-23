@@ -12,7 +12,7 @@
  * heart rate bpm, cadence steps/min, dates ISO yyyy-mm-dd.
  */
 import { addDays, daysBetween, mondayOf } from './dates';
-import type { RunnerMode } from './types';
+import type { FinishedRun, RunnerMode, RunSplit, StepResult, WorkoutType } from './types';
 
 export interface KmRange {
   min: number;
@@ -35,8 +35,10 @@ export interface RunSample {
   durationMin: number;
   /** Average heart rate, bpm. */
   avgHr?: number;
-  /** Runner's maximum heart rate, bpm. */
+  /** Highest heart rate seen in this run. It is not the runner's own maximum. */
   maxHr?: number;
+  /** The runner's own maximum heart rate, when they know it. */
+  runnerMaxHr?: number;
   /** Resting heart rate, bpm. 60 is assumed when only maxHr is known. */
   restHr?: number;
   /** Average cadence, steps per minute (both feet). */
@@ -46,6 +48,33 @@ export interface RunSample {
   isRace?: boolean;
   /** A WorkoutType from types.ts, or 'race'. */
   workoutType?: string;
+  steps?: StepResult[];
+  splits?: RunSplit[];
+  /** Metres lost minus metres gained. */
+  netDownhillM?: number;
+  /** Made up by a demo or a simulator. Never counts. */
+  simulated?: boolean;
+}
+
+/** Runs made before the app recorded real GPS have no start time. */
+export const isSimulated = (r: Pick<FinishedRun, 'demo' | 'source' | 'startedAt'>) => !!r.demo || (r.source === 'app' && !r.startedAt);
+
+export function toSample(run: FinishedRun, workoutType?: WorkoutType): RunSample {
+  return {
+    date: run.date,
+    distanceKm: run.distanceKm,
+    durationMin: run.durationMin,
+    avgHr: run.avgHr,
+    maxHr: run.maxHr,
+    cadence: run.cadence,
+    effort: run.effort,
+    isRace: run.isRace,
+    workoutType,
+    steps: run.steps,
+    splits: run.splits,
+    netDownhillM: run.elevationLossM === undefined || run.elevationGainM === undefined ? undefined : run.elevationLossM - run.elevationGainM,
+    simulated: isSimulated(run),
+  };
 }
 
 const DEFAULT_REST_HR = 60;
@@ -130,23 +159,123 @@ const EFFORT_FRACTION: Record<number, number> = { 1: 0.62, 2: 0.68, 3: 0.78, 4: 
 
 const paceOf = (r: RunSample) => (r.durationMin * 60) / r.distanceKm;
 const speedOf = (r: RunSample) => (r.distanceKm * 1000) / r.durationMin;
-const isRaceRun = (r: RunSample) => r.isRace === true || r.workoutType === 'race' || r.workoutType === 'timetrial';
 
-/** Drops runs with missing data, future dates, GPS glitches (faster than 2:30/km) and walks (slower than 12:00/km). */
+/** Shortest distance that counts as a timed effort, with a little room for GPS. */
+export const MIN_TIMED_KM = 2.9;
+
+const hardSteps = (r: RunSample) => (r.steps ?? []).filter((s) => s.kind === 'run' && s.intensity >= 4 && s.distanceKm > 0 && s.sec > 0);
+/** Mixes easy and hard steps, so its average pace says little. */
+const isStructured = (r: RunSample) => (r.steps ?? []).some((s) => s.intensity >= 3) && (r.steps ?? []).some((s) => s.intensity <= 2);
+
+/**
+ * A race, a time trial or a run of 3 km and up rated all out. A run that only
+ * landed near race day, or was jogged, is not one.
+ */
+export function isTimedEffort(r: RunSample): boolean {
+  if (r.effort !== undefined && r.effort <= 2) return false;
+  if (r.isRace || r.workoutType === 'race') return true;
+  const hard = hardSteps(r);
+  if (hard.length === 1 && hard[0].intensity === 5 && hard[0].distanceKm >= MIN_TIMED_KM) return true;
+  if (r.workoutType === 'timetrial') return hard.length > 0 || (r.effort ?? 0) >= 4;
+  return r.effort === 5 && r.distanceKm >= MIN_TIMED_KM && !isStructured(r) && !(r.workoutType && STEADY_EXCLUDED.has(r.workoutType));
+}
+
+export interface TimedPart {
+  distanceKm: number;
+  durationMin: number;
+}
+
+/**
+ * The part of a timed effort that was run hard. Warm-up and cool-down are left
+ * out using the steps, or else the best stretch of 3 or more full km.
+ */
+export function timedPart(r: RunSample): TimedPart {
+  const hard = hardSteps(r).sort((a, b) => b.distanceKm - a.distanceKm)[0];
+  if (hard && hard.sec >= 210) return { distanceKm: hard.distanceKm, durationMin: hard.sec / 60 };
+  let best: TimedPart = { distanceKm: r.distanceKm, durationMin: r.durationMin };
+  const full = (r.splits ?? []).slice(0, Math.floor(r.distanceKm)).map((s) => s.sec / 60);
+  for (let from = 0; from < full.length; from++) {
+    let min = 0;
+    for (let to = from; to < full.length; to++) {
+      min += full[to];
+      const part = { distanceKm: to - from + 1, durationMin: min };
+      if (part.distanceKm >= 3 && partVdot(part) > partVdot(best)) best = part;
+    }
+  }
+  return best;
+}
+
+const partVdot = (p: TimedPart) => vdotFromRace(p.distanceKm, p.durationMin * 60);
+export const timedVdot = (r: RunSample) => partVdot(timedPart(r));
+
+/** Drops simulated runs, runs with missing data, future dates, GPS glitches (faster than 2:30/km) and walks (slower than 12:00/km). */
 export function cleanRuns(runs: RunSample[], today: string): RunSample[] {
   return runs.filter((r) => {
+    if (r.simulated) return false;
     if (!(r.distanceKm > 0) || !(r.durationMin > 0) || daysBetween(r.date, today) < 0) return false;
     const pace = paceOf(r);
     return pace >= 150 && pace <= 720;
   });
 }
 
+/** Ability a normal run hints at when it says nothing about effort: assume it was easy. */
+const UNRATED_FRACTION = 0.7;
+
+/** Rough ability from a steady run's pace and rating, or null when it can't say. */
+export function steadyVdot(r: RunSample): number | null {
+  if (r.durationMin < 15 || paceOf(r) > 540 || isTimedEffort(r) || isStructured(r) || (r.workoutType && STEADY_EXCLUDED.has(r.workoutType))) return null;
+  const e = r.effort && Math.round(clamp(r.effort, 1, 4));
+  return oxygenCost(speedOf(r)) / (e ? EFFORT_FRACTION[e] : UNRATED_FRACTION);
+}
+
+/** A recording that can't be someone running: far too few steps, or a km much faster than the rest. */
+function brokenRecording(r: RunSample): boolean {
+  if (r.cadence !== undefined && r.cadence < 130 && paceOf(r) < 480) return true;
+  const full = (r.splits ?? []).slice(0, Math.floor(r.distanceKm)).map((s) => s.sec);
+  return full.length > 0 && (Math.min(...full) < 150 || (full.length >= 3 && !isStructured(r) && Math.min(...full) < median(full) * 0.55));
+}
+
+const ODD_RATIO = 1.6;
+
+/**
+ * Runs that don't look like this person running, such as a bike ride: a broken
+ * recording, or far faster than at least 3 other runs within 90 days.
+ */
+export function oddRuns(runs: RunSample[], today: string): Set<RunSample> {
+  const clean = cleanRuns(runs, today);
+  const odd = new Set(runs.filter((r) => !r.simulated && r.date <= today && r.distanceKm > 0 && r.durationMin > 0 && (paceOf(r) < 150 || brokenRecording(r))));
+  const known = clean.filter((r) => !odd.has(r)).map((r) => ({ r, vdot: steadyVdot(r) }));
+  for (const { r } of known) {
+    const others = known.filter((o) => o.r !== r && o.vdot !== null && Math.abs(daysBetween(o.r.date, r.date)) <= 90).map((o) => o.vdot as number);
+    if (others.length >= 3 && (isTimedEffort(r) ? timedVdot(r) : partVdot(r)) > median(others) * ODD_RATIO) odd.add(r);
+  }
+  return odd;
+}
+
+/** The runs the engine learns from. */
+export function trustedRuns(runs: RunSample[], today: string): RunSample[] {
+  const odd = oddRuns(runs, today);
+  return cleanRuns(runs, today).filter((r) => !odd.has(r));
+}
+
+/**
+ * The runner's own maximum heart rate: what they told us, or the highest beat
+ * in a run that was hard enough to get near it. Easy runs alone can't tell.
+ */
+export function knownMaxHr(runs: RunSample[]): number | undefined {
+  const told = runs.map((r) => r.runnerMaxHr).filter((h): h is number => h !== undefined);
+  if (told.length) return told[told.length - 1];
+  const hard = runs.some((r) => r.maxHr && (isTimedEffort(r) || (r.effort ?? 0) >= 4));
+  const seen = runs.map((r) => r.maxHr ?? 0).filter((h) => h >= 120 && h <= 215);
+  return hard && seen.length ? Math.max(...seen) : undefined;
+}
+
 /** Fraction of heart rate reserve, or null when HR data is missing or implausible. */
-export function heartRateReserve(run: RunSample): number | null {
-  if (!run.avgHr || !run.maxHr) return null;
+export function heartRateReserve(run: RunSample, maxHr = run.runnerMaxHr): number | null {
+  if (!run.avgHr || !maxHr) return null;
   const rest = run.restHr ?? DEFAULT_REST_HR;
-  if (run.maxHr <= rest + 40 || run.avgHr <= rest) return null;
-  return clamp((run.avgHr - rest) / (run.maxHr - rest), 0, 1);
+  if (maxHr <= rest + 40 || run.avgHr <= rest) return null;
+  return clamp((run.avgHr - rest) / (maxHr - rest), 0, 1);
 }
 
 export interface VdotSample {
@@ -163,12 +292,12 @@ export interface VdotSample {
  * (Swain & Leutholtz 1997): VO2max = 3.5 + (cost - 3.5) / %HRR. Without HR,
  * the 1-5 effort rating maps to a %VO2max (low weight). baseWeight is before recency.
  */
-export function vdotSampleFromRun(run: RunSample): { date: string; vdot: number; kind: VdotSample['kind']; baseWeight: number } | null {
+export function vdotSampleFromRun(run: RunSample, maxHr = run.runnerMaxHr): { date: string; vdot: number; kind: VdotSample['kind']; baseWeight: number } | null {
   if (run.durationMin < 3.5) return null;
-  if (isRaceRun(run)) return { date: run.date, vdot: vdotFromRace(run.distanceKm, run.durationMin * 60), kind: 'race', baseWeight: 4 };
-  if (run.workoutType && STEADY_EXCLUDED.has(run.workoutType)) return null;
+  if (isTimedEffort(run)) return { date: run.date, vdot: timedVdot(run), kind: 'race', baseWeight: 4 };
+  if (isStructured(run) || (run.workoutType && STEADY_EXCLUDED.has(run.workoutType))) return null;
   const cost = oxygenCost(speedOf(run));
-  const hrr = heartRateReserve(run);
+  const hrr = heartRateReserve(run, maxHr);
   if (hrr !== null && hrr >= 0.5 && hrr <= 0.92 && run.durationMin >= 20 && run.durationMin <= 90) {
     return { date: run.date, vdot: 3.5 + (cost - 3.5) / hrr, kind: 'heart-rate', baseWeight: 1 };
   }
@@ -185,7 +314,7 @@ export interface VdotEstimate {
   confidence: Confidence;
   /** Samples kept after outlier removal. */
   samples: VdotSample[];
-  /** Best performance in a non-race run of 10+ min in the last 60 days: true VDOT is at least this. */
+  /** Best non-race run of 10+ min in the last 60 days, when at least 3 other runs make it believable: true VDOT is at least this. */
   floor: number | null;
 }
 
@@ -200,44 +329,54 @@ function weightedMedian(xs: { v: number; w: number }[]): number {
   return s[s.length - 1].v;
 }
 
+/** How far above the runner's other runs a best effort may sit and still count. */
+const FLOOR_RATIO = 1.25;
+
 /**
- * VDOT from recent runs, no race needed. Races count for 120 days, other runs
- * for 60; weights halve every 28 days. Samples further than 3 scaled MADs
- * (at least 2 VDOT) from the weighted median are dropped, then a weighted mean
- * is taken. Needs 1 race, 3 HR runs, or 4 HR/effort runs; otherwise vdot is null.
+ * VDOT from recent runs, no race needed. Timed efforts count for 120 days, other
+ * runs for 60; weights halve every 28 days. Odd runs never count. Steady samples
+ * further than 3 scaled MADs (at least 2 VDOT) from their median are dropped, and
+ * next to a timed effort they carry at most a quarter of its weight. Needs 1 timed effort
+ * with 2 more runs beside it, 3 HR runs, or 4 HR/effort runs; otherwise vdot is null.
  */
 export function estimateVdot(runs: RunSample[], today: string): VdotEstimate {
-  const clean = cleanRuns(runs, today);
+  const trusted = trustedRuns(runs, today);
+  const maxHr = knownMaxHr(trusted);
   const raw: VdotSample[] = [];
-  for (const run of clean) {
-    const s = vdotSampleFromRun(run);
+  for (const run of trusted) {
+    const s = vdotSampleFromRun(run, maxHr);
     if (!s || !Number.isFinite(s.vdot) || s.vdot < 15 || s.vdot > 90) continue;
     const age = daysBetween(run.date, today);
     if (age > (s.kind === 'race' ? 120 : 60)) continue;
     raw.push({ date: s.date, vdot: s.vdot, kind: s.kind, weight: s.baseWeight * Math.pow(0.5, age / 28) });
   }
+  if (!raw.length) return { vdot: null, confidence: 'low', samples: [], floor: null };
+  const races = raw.filter((s) => s.kind === 'race');
+  let steady = raw.filter((s) => s.kind !== 'race');
   let floor: number | null = null;
-  for (const run of clean) {
-    if (isRaceRun(run) || run.durationMin < 10 || daysBetween(run.date, today) > 60) continue;
-    const v = vdotFromRace(run.distanceKm, run.durationMin * 60);
-    if (v >= 15 && v <= 90 && (floor === null || v > floor)) floor = v;
+  if (steady.length) {
+    const med = weightedMedian(steady.map((s) => ({ v: s.vdot, w: s.weight })));
+    const mad = 1.4826 * weightedMedian(steady.map((s) => ({ v: Math.abs(s.vdot - med), w: 1 })));
+    steady = steady.filter((s) => Math.abs(s.vdot - med) <= Math.max(3 * mad, 2));
+    if (steady.length >= 3) {
+      for (const run of trusted) {
+        if (isTimedEffort(run) || run.durationMin < 10 || daysBetween(run.date, today) > 60) continue;
+        const v = vdotFromRace(run.distanceKm, run.durationMin * 60);
+        if (v >= 15 && v <= med * FLOOR_RATIO && (floor === null || v > floor)) floor = v;
+      }
+    }
   }
-  if (!raw.length) return { vdot: null, confidence: 'low', samples: [], floor };
-  const med = weightedMedian(raw.map((s) => ({ v: s.vdot, w: s.weight })));
-  const mad = 1.4826 * weightedMedian(raw.map((s) => ({ v: Math.abs(s.vdot - med), w: 1 })));
-  const kept = raw.filter((s) => Math.abs(s.vdot - med) <= Math.max(3 * mad, 2));
-  const races = kept.filter((s) => s.kind === 'race');
-  const hr = kept.filter((s) => s.kind === 'heart-rate');
-  const effort = kept.filter((s) => s.kind === 'effort');
-  const enough = races.length >= 1 || hr.length >= 3 || hr.length + effort.length >= 4;
-  if (!enough) return { vdot: null, confidence: 'low', samples: kept, floor };
-  const wSum = kept.reduce((t, s) => t + s.weight, 0);
-  const mean = kept.reduce((t, s) => t + s.vdot * s.weight, 0) / wSum;
+  const sum = (xs: VdotSample[]) => xs.reduce((t, s) => t + s.weight, 0);
+  const share = races.length && steady.length ? Math.min(1, (sum(races) * 0.25) / sum(steady)) : 1;
+  const samples = [...races, ...steady.map((s) => ({ ...s, weight: s.weight * share }))];
+  const hr = steady.filter((s) => s.kind === 'heart-rate');
+  if (!(races.length && samples.length >= 3) && hr.length < 3 && steady.length < 4) return { vdot: null, confidence: 'low', samples, floor };
+  const mean = samples.reduce((t, s) => t + s.vdot * s.weight, 0) / sum(samples);
   const spread = hr.length ? Math.sqrt(hr.reduce((t, s) => t + (s.vdot - mean) ** 2, 0) / hr.length) / mean : 1;
   const recentRace = races.some((s) => daysBetween(s.date, today) <= 60);
   const confidence: Confidence =
-    recentRace || (hr.length >= 6 && spread <= 0.04) ? 'high' : races.length || hr.length >= 3 || effort.length >= 6 ? 'medium' : 'low';
-  return { vdot: Math.max(mean, floor ?? 0), confidence, samples: kept, floor };
+    (recentRace && steady.length >= 3) || (hr.length >= 6 && spread <= 0.04) ? 'high' : races.length || hr.length >= 3 ? 'medium' : 'low';
+  return { vdot: Math.max(mean, floor ?? 0), confidence, samples, floor };
 }
 
 /** Banister TRIMP for 1 h at threshold (88% HRR), so HR load is scaled to 100 per threshold hour. */
@@ -254,16 +393,16 @@ const TYPE_RPE: Record<string, number> = {
  * (male coefficients 0.64 / 1.92), Foster session-RPE (effort mapped to CR-10),
  * pace vs threshold pace when vdot is known (rTSS-style), else an RPE guessed from the workout type.
  */
-export function runLoad(run: RunSample, vdot?: number | null): number {
+export function runLoad(run: RunSample, vdot?: number | null, maxHr = run.runnerMaxHr): number {
   const minutes = Math.max(0, run.durationMin);
-  const hrr = heartRateReserve(run);
+  const hrr = heartRateReserve(run, maxHr);
   if (hrr !== null) return (minutes * hrr * 0.64 * Math.exp(1.92 * hrr) * 100) / TRIMP_THRESHOLD_HOUR;
   if (run.effort) return (minutes * CR10[Math.round(clamp(run.effort, 1, 5))] * 100) / 420;
   if (vdot && vdot > 0 && run.distanceKm > 0) {
     const intensity = speedOf(run) / speedForOxygen(vdot * 0.88);
     return (minutes / 60) * intensity * intensity * 100;
   }
-  const rpe = isRaceRun(run) ? 9 : TYPE_RPE[run.workoutType ?? ''] ?? 4;
+  const rpe = isTimedEffort(run) ? 9 : TYPE_RPE[run.workoutType ?? ''] ?? 4;
   return (minutes * rpe * 100) / 420;
 }
 
@@ -301,13 +440,14 @@ export interface FitnessOptions {
  * (TSB below -30), detraining (ratio below 0.8), building-baseline (first 28 days, unseeded).
  */
 export function fitnessSeries(runs: RunSample[], today: string, opts: FitnessOptions = {}): FitnessDay[] {
-  const clean = cleanRuns(runs, today);
+  const clean = trustedRuns(runs, today);
+  const maxHr = knownMaxHr(clean);
   const earliest = addDays(today, -(opts.maxDays ?? 365));
   const byDate = new Map<string, number>();
   let first = today;
   for (const r of clean) {
     if (daysBetween(earliest, r.date) < 0) continue;
-    byDate.set(r.date, (byDate.get(r.date) ?? 0) + runLoad(r, opts.vdot));
+    byDate.set(r.date, (byDate.get(r.date) ?? 0) + runLoad(r, opts.vdot, maxHr));
     if (daysBetween(r.date, first) > 0) first = r.date;
   }
   const seed = opts.seed && daysBetween(earliest, opts.seed.date) >= 0 && daysBetween(opts.seed.date, today) >= 0 ? opts.seed : undefined;
@@ -467,6 +607,8 @@ export interface AbilityProfile {
   /** Runs per week over the last 28 days. */
   runsPerWeek?: number;
   updatedAt: string;
+  /** What the runner told us at sign-up. It fades out as four weeks of real runs come in. */
+  stated?: { date: string; weeklyKm: number; longestKm: number };
   history: AbilityHistoryEntry[];
 }
 
@@ -494,6 +636,7 @@ export function profileFromPlacement(input: PlacementInput, today: string): Abil
     easyPaceSecPerKm: easy,
     runsPerWeek: runs,
     updatedAt: today,
+    stated: { date: today, weeklyKm: round(weeklyKm, 0.1), longestKm: round(longest, 0.1) },
     history: [{ date: today, vdot, ctl, weeklyKm: round(weeklyKm, 0.1) }],
   };
 }
@@ -508,8 +651,16 @@ const median = (xs: number[]) => {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-const ewma = (prev: number | undefined, next: number | undefined, alpha = 0.3) =>
-  next === undefined ? prev : prev === undefined ? next : prev + (next - prev) * alpha;
+
+/** The pace of the runner's own easy runs over the last six weeks, or null with fewer than two. */
+export function ownEasyPace(runs: RunSample[], today: string): PaceRange | null {
+  const easy = trustedRuns(runs, today).filter(
+    (r) => daysBetween(r.date, today) < 42 && steadyVdot(r) !== null && (r.effort !== undefined ? r.effort <= 2 : r.workoutType === 'easy' || r.workoutType === 'long'),
+  );
+  if (easy.length < 2) return null;
+  const mid = median(easy.map(paceOf));
+  return { min: round(mid - 15, 5), max: round(mid + 30, 5) };
+}
 
 /**
  * Recalibrates the profile from all known runs. Stable by design: changes are
@@ -517,10 +668,12 @@ const ewma = (prev: number | undefined, next: number | undefined, alpha = 0.3) =
  * calling it many times a day gives the same answer. Weekly km may rise ~14% a
  * week and fall freely; VDOT from training may rise 0.25 and fall 0.5 a week; a
  * fresh race above the current VDOT is taken at once; a best effort sets a floor;
- * breaks over 7 days apply detraining.
+ * breaks over 7 days apply detraining. Odd runs, such as a bike ride, change
+ * nothing, and an anchor one of them once inflated is worked out again.
  */
 export function updateProfile(prev: AbilityProfile | null, runs: RunSample[], today: string): AbilityProfile {
-  const clean = cleanRuns(runs, today);
+  const odd = oddRuns(runs, today);
+  const clean = cleanRuns(runs, today).filter((r) => !odd.has(r));
   const inDays = (days: number) => clean.filter((r) => daysBetween(r.date, today) < days);
   const last28 = inDays(28);
   const firstDate = clean.reduce<string | null>((a, r) => (a === null || daysBetween(r.date, a) > 0 ? r.date : a), null);
@@ -533,17 +686,21 @@ export function updateProfile(prev: AbilityProfile | null, runs: RunSample[], to
   const weeks = anchor ? Math.max(1, daysBetween(anchor.date, today) / 7) : 0;
 
   const rawWeekly = last28.reduce((t, r) => t + r.distanceKm, 0) / weeksSpan;
-  const weeklyKmBaseline = round(
-    anchor ? Math.min(rawWeekly, anchor.weeklyKm * Math.pow(KM_GROWTH_PER_WEEK, weeks) + 2 * weeks) : rawWeekly,
-    0.1,
-  );
+  const stated = prev?.stated;
+  const learnt = stated ? clamp(daysBetween(stated.date, today) / 28, 0, 1) : 1;
+  const measured = anchor ? Math.min(rawWeekly, anchor.weeklyKm * Math.pow(KM_GROWTH_PER_WEEK, weeks) + 2 * weeks) : rawWeekly;
+  const weeklyKmBaseline = round(stated ? Math.max(measured * learnt + stated.weeklyKm * (1 - learnt), Math.min(measured, stated.weeklyKm)) : measured, 0.1);
 
   const longest30 = inDays(31).reduce((m, r) => Math.max(m, r.distanceKm), 0);
   const longest90 = inDays(91).reduce((m, r) => Math.max(m, r.distanceKm), 0);
-  const longestRecentKm = round(longest30 || longest90 * 0.5 || (prev && !clean.length ? prev.longestRecentKm : 0), 0.1);
+  const longestRecentKm = round(Math.max(longest30, stated && learnt < 1 ? stated.longestKm : 0) || longest90 * 0.5 || (prev && !clean.length ? prev.longestRecentKm : 0), 0.1);
 
   const est = estimateVdot(clean, today);
-  const anchorVdot = anchor?.vdot ?? prev?.vdot ?? null;
+  let anchorVdot = anchor?.vdot ?? prev?.vdot ?? null;
+  if (odd.size && anchor && anchorVdot !== null && history[0].vdot === null) {
+    const honest = estimateVdot(clean, anchor.date).vdot;
+    if (honest === null || anchorVdot > honest * 1.1) anchorVdot = honest;
+  }
   let vdot: number | null;
   if (anchorVdot === null) {
     vdot = est.vdot;
@@ -552,7 +709,7 @@ export function updateProfile(prev: AbilityProfile | null, runs: RunSample[], to
       .filter((s) => s.kind === 'race' && (!anchor || daysBetween(anchor.date, s.date) > 0))
       .sort((a, b) => daysBetween(b.date, a.date))
       .pop();
-    if (freshRace) {
+    if (freshRace && est.vdot !== null) {
       vdot = freshRace.vdot >= anchorVdot ? freshRace.vdot : Math.max(freshRace.vdot, anchorVdot - 1.5);
     } else if (est.vdot !== null) {
       vdot = clamp(est.vdot, anchorVdot - VDOT_DROP_PER_WEEK * weeks, anchorVdot + VDOT_RISE_PER_WEEK * weeks);
@@ -567,21 +724,12 @@ export function updateProfile(prev: AbilityProfile | null, runs: RunSample[], to
   }
   const vdotConfidence: Confidence = est.vdot !== null ? est.confidence : vdot !== null && clean.length ? 'low' : prev?.vdotConfidence ?? 'low';
 
-  const easyRuns = last28.filter((r) => r.workoutType === 'easy' || r.workoutType === 'long' || (r.effort !== undefined && r.effort <= 2));
-  const easyMedian = easyRuns.length >= 2 ? median(easyRuns.map(paceOf)) : null;
-  const easyPaceSecPerKm: PaceRange = vdot
-    ? trainingPaces(vdot).easy
-    : easyMedian !== null
-      ? { min: Math.round(easyMedian - 10), max: Math.round(easyMedian + 30) }
-      : prev?.easyPaceSecPerKm ?? DEFAULT_EASY_PACE;
+  const easyPaceSecPerKm: PaceRange = ownEasyPace(clean, today) ?? (vdot ? trainingPaces(vdot).easy : prev?.easyPaceSecPerKm ?? DEFAULT_EASY_PACE);
 
-  const steady = last28.filter(
-    (r) => r.avgHr && !isRaceRun(r) && !(r.workoutType && STEADY_EXCLUDED.has(r.workoutType)) && r.durationMin >= 20 && r.durationMin <= 90,
-  );
-  const efNow = steady.length >= 2 ? median(steady.map((r) => speedOf(r) / (r.avgHr as number))) : undefined;
-  const aerobicEfficiency = ewma(prev?.aerobicEfficiency, efNow);
+  const steady = last28.filter((r) => r.avgHr && steadyVdot(r) !== null && r.durationMin >= 20 && r.durationMin <= 90);
+  const aerobicEfficiency = steady.length >= 2 ? median(steady.map((r) => speedOf(r) / (r.avgHr as number))) : prev?.aerobicEfficiency;
   const cadences = last28.map((r) => r.cadence).filter((c): c is number => c !== undefined && c >= 120 && c <= 230);
-  const cadenceAvg = ewma(prev?.cadenceAvg, cadences.length ? median(cadences) : undefined);
+  const cadenceAvg = cadences.length ? median(cadences) : prev?.cadenceAvg;
 
   const seedEntry = history[0];
   const series = fitnessSeries(clean, today, { vdot, seed: seedEntry ? { date: seedEntry.date, ctl: seedEntry.ctl } : undefined });
@@ -603,6 +751,7 @@ export function updateProfile(prev: AbilityProfile | null, runs: RunSample[], to
     cadenceAvg: cadenceAvg === undefined ? undefined : Math.round(cadenceAvg),
     runsPerWeek: round(last28.length / weeksSpan, 0.1),
     updatedAt: today,
+    stated,
     history: nextHistory,
   };
 }
@@ -636,51 +785,4 @@ export function recommendRanges(profile: AbilityProfile, mode: RunnerMode): Reco
     growth: mode === 'beginner' ? 1.1 : KM_GROWTH_PER_WEEK,
     easyPaceSlowSecPerKm: profile.easyPaceSecPerKm.max,
   });
-}
-
-export interface AbilityTrend {
-  vdotChange: number | null;
-  predicted5kSec: number | null;
-  predicted10kSec: number | null;
-  /** CTL change against the reference entry, percent. */
-  fitnessChangePct: number | null;
-  /** Date of the entry compared against: about 12 weeks back, or the first entry. */
-  since: string | null;
-  headline: string;
-}
-
-const clock = (sec: number) => {
-  const s = Math.round(Math.abs(sec));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
-};
-
-/** How the runner's ability changed over about the last 12 weeks, for the progress view. */
-export function abilityTrend(profile: AbilityProfile): AbilityTrend {
-  const h = profile.history;
-  const latest = h[h.length - 1];
-  const ref = latest ? [...h].reverse().find((e) => daysBetween(e.date, latest.date) >= 84) ?? h[0] : undefined;
-  const hasRef = !!ref && !!latest && daysBetween(ref.date, latest.date) >= 7;
-  const vdotChange = hasRef && ref.vdot !== null && profile.vdot !== null ? round(profile.vdot - ref.vdot, 0.1) : null;
-  const predicted5kSec = profile.vdot ? predictRaceTime(profile.vdot, 5) : null;
-  const predicted10kSec = profile.vdot ? predictRaceTime(profile.vdot, 10) : null;
-  const fitnessChangePct = hasRef && ref.ctl > 0 ? Math.round(((latest.ctl - ref.ctl) / ref.ctl) * 100) : null;
-  let headline: string;
-  if (!hasRef) {
-    headline = 'Keep logging runs. Your trend shows up after a couple of weeks.';
-  } else if (vdotChange !== null && vdotChange >= 0.5 && ref.vdot !== null && profile.vdot !== null) {
-    const gain = predictRaceTime(ref.vdot, 5) - predictRaceTime(profile.vdot, 5);
-    headline = `Your running fitness is up ${vdotChange} VDOT points: about ${clock(gain)} faster over 5 km.`;
-  } else if (vdotChange !== null && vdotChange <= -0.5) {
-    headline = 'Your fitness dipped a little. Consistent easy weeks bring it back quickly.';
-  } else if (fitnessChangePct !== null && fitnessChangePct >= 10) {
-    headline = `Your training load is up ${fitnessChangePct}%. Your engine is growing.`;
-  } else if (fitnessChangePct !== null && fitnessChangePct <= -15) {
-    headline = 'Your training load is down. A steady week or two gets you back on track.';
-  } else {
-    headline = 'Holding steady. Consistent weeks are what build ability.';
-  }
-  return { vdotChange, predicted5kSec, predicted10kSec, fitnessChangePct, since: hasRef ? ref.date : null, headline };
 }

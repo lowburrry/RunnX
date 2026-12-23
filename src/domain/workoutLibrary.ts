@@ -1,7 +1,7 @@
 /**
  * RunnX workout library: concrete, research-backed session variations for
  * every workout type, graded by load (1 gentle to 5 very hard). Runners pick
- * a variation, or build their own inside a type with buildCustomVariant.
+ * a variation, and can tweak it or build their own (see workoutTweaks.ts).
  *
  * Loads are coaching judgement, cross-checked against estimateLoad so they
  * stay comparable across types. Harder variations earn a bigger XP multiplier.
@@ -53,8 +53,6 @@ export interface WorkoutVariant {
   why: string;
   source: string;
   evidence: Evidence;
-  /** Nice to have, never required: skipping it costs little. */
-  optional?: boolean;
   /** Needs extra know-how or terrain; shown with an "advanced" badge. */
   advanced?: boolean;
   /** A flat, simpler session that trains much the same thing. */
@@ -275,25 +273,25 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
   }),
   v({
     id: 'strides-6x20s', type: 'strides', family: 'strides', name: 'Easy run + 6 × 20 s strides', load: 1,
-    summary: 'Optional: relaxed, fast strides after an easy run.',
+    summary: 'Relaxed, fast strides after an easy run.',
     steps: [easy(30), go('Stride: build to fast, stay relaxed', 20, 's', 4, 6), walk(60, 's', 6, 'Walk back')],
     phase: ['base', 'build', 'peak', 'taper'],
     howTo: 'On a flat stretch, build over the first 5 s to about mile race pace, hold it smoothly, ease off. Never sprint flat out. Walk back fully recovered. Skip it on days you feel flat.',
-    why: 'Strides improve running economy and form at speed, and prepare the legs for faster work. Optional: easy running alone still builds most of your fitness.',
+    why: 'Strides improve running economy and form at speed, and prepare the legs for faster work.',
     source: 'Daniels 2022; Hudson 2008', evidence: 'Coaching practice',
-    optional: true, advanced: true, alternativeId: 'pickups-6x30s',
+    advanced: true, alternativeId: 'pickups-6x30s',
   }),
 
   // Hills ----------------------------------------------------------------------
   v({
     id: 'hills-sprints-8x10s', type: 'hills', family: 'hills', name: 'Easy run + 8 × 10 s hill sprints', load: 2,
-    summary: 'Optional: very short, all-out sprints up a steep hill.',
+    summary: 'Very short, all-out sprints up a steep hill.',
     steps: [wu(15), go('Hill sprint, steep, max effort', 10, 's', 5, 8), walk(90, 's', 8, 'Walk down, full rest'), cd(10)],
     phase: ['base', 'build'],
     howTo: 'Find a steep hill (6 to 10%). Sprint hard for 8 to 10 s, walk down and rest fully. Start with 4 to 6 and add 1 to 2 a week. Stop if anything tightens.',
     why: 'Maximal hill sprints build leg power and stiffness with low injury risk because the slope limits impact. Hard to do without a hill, so a flat fartlek works too.',
     source: 'Hudson 2008', evidence: 'Coaching practice',
-    optional: true, advanced: true, alternativeId: 'fartlek-10x30s',
+    advanced: true, alternativeId: 'fartlek-10x30s',
   }),
   v({
     id: 'hills-8x60s', type: 'hills', family: 'hills', name: '8 × 60 s hill repeats', load: 3,
@@ -482,7 +480,7 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
   v({
     id: 'prog-40', type: 'tempo', family: 'progression', name: '40 min progression run', load: 2,
     summary: 'Start easy, finish at tempo: 20 easy, 10 steady, 10 tempo.',
-    steps: [easy(20, 'min', 'Easy'), go('Steady', 10, 'min', 3), go('Tempo', 10, 'min', 4), cd(5)],
+    steps: [wu(20), go('Steady', 10, 'min', 3), go('Tempo', 10, 'min', 4), cd(5)],
     raceFocus: ['5k', '10k', 'half', 'marathon'],
     phase: ['base', 'build'],
     howTo: 'Each third a notch quicker. The last 10 min is comfortably hard (RPE 7), never a sprint.',
@@ -492,7 +490,7 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
   v({
     id: 'prog-60-thirds', type: 'tempo', family: 'progression', name: '60 min progression in thirds', load: 4,
     summary: '20 easy, 20 steady, 20 at threshold.',
-    steps: [easy(20, 'min', 'Easy'), go('Steady', 20, 'min', 3), go('Threshold', 20, 'min', 4), cd(5)],
+    steps: [wu(20), go('Steady', 20, 'min', 3), go('Threshold', 20, 'min', 4), cd(5)],
     raceFocus: ['10k', 'half', 'marathon'],
     phase: ['build', 'peak'],
     howTo: 'Easy, then steady (RPE 5 to 6), then comfortably hard (RPE 7). Smooth gear changes.',
@@ -599,7 +597,7 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
     raceFocus: ['half', 'marathon'],
     phase: ['peak'],
     howTo: T_CUE + ' Run the first block a touch conservatively.',
-    why: 'Long continuous threshold work closest to half-marathon demands. Near the top of the threshold guideline (A7).',
+    why: 'Long continuous threshold work closest to half-marathon demands. Near the top of the threshold guideline.',
     source: 'Pfitzinger 2015; Haugen 2022', evidence: 'Coaching practice',
     advanced: true,
   }),
@@ -712,7 +710,7 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
     raceFocus: ['5k', '10k'],
     phase: ['peak'],
     howTo: VO2_CUE + ' Stop a rep early if pace falls away.',
-    why: 'Near the top of the VO2max dose guideline (A8): keep it for experienced runners on a high-volume week.',
+    why: 'Near the top of the VO2max dose guideline: keep it for experienced runners on a high-volume week.',
     source: 'Daniels 2022; Pfitzinger 2015', evidence: 'Coaching practice',
     advanced: true,
   }),
@@ -725,7 +723,7 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
     raceFocus: ['5k'],
     phase: ['build', 'peak'],
     howTo: 'Exactly goal 5 km pace. If you can’t hit it by rep 6, the goal may be too ambitious for now.',
-    why: 'Workouts get more race-specific as the race nears (C5); short reps make goal pace familiar.',
+    why: 'Workouts get more race-specific as the race nears; short reps make goal pace familiar.',
     source: 'Pfitzinger 2015; Magness 2014', evidence: 'Coaching practice',
   }),
   v({
@@ -744,7 +742,7 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
     steps: [wu(15), go('2 km at goal 5 km pace', 2, 'km', 5, 2), jog(4, 'min', 2), cd(10)],
     raceFocus: ['5k'],
     phase: ['peak', 'taper'],
-    howTo: 'Goal 5 km pace, relaxed and controlled. 10 to 12 days before the race at the latest (E2).',
+    howTo: 'Goal 5 km pace, relaxed and controlled. 10 to 12 days before the race at the latest.',
     why: 'Long goal-pace reps rehearse race rhythm and pacing.',
     source: 'Pfitzinger 2015; Magness 2014', evidence: 'Coaching practice',
   }),
@@ -786,7 +784,7 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
     raceFocus: ['half'],
     phase: ['build', 'peak'],
     howTo: 'Goal half-marathon pace: strong and controlled, RPE 7. Practise drinking if you plan to in the race.',
-    why: 'Race-specific blocks make goal pace feel familiar (C5).',
+    why: 'Race-specific blocks make goal pace feel familiar.',
     source: 'Pfitzinger 2015', evidence: 'Coaching practice',
   }),
   v({
@@ -849,7 +847,7 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
     raceFocus: ['marathon', 'half'],
     phase: ['build'],
     howTo: 'Easy until the last 20 min, then goal marathon pace (RPE 5 to 6). Practise fuelling.',
-    why: 'Half and full marathon builds need long runs with goal-pace segments (D4).',
+    why: 'Half and full marathon builds need long runs with goal-pace segments.',
     source: 'Pfitzinger 2019', evidence: 'Coaching practice',
   }),
   v({
@@ -899,7 +897,7 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
     summary: 'The standard long run for 10 km and half builds.',
     steps: [easy(90, 'min', 'Easy long running')],
     phase: ['base', 'build', 'peak'],
-    howTo: EASY_CUE + ' Bring water and fuel past 90 min (D6).',
+    howTo: EASY_CUE + ' Bring water and fuel past 90 min.',
     why: 'Runs of 90 min and more push endurance adaptations such as fat use and muscle glycogen storage.',
     source: 'Pfitzinger 2019', evidence: 'Coaching practice',
   }),
@@ -925,12 +923,12 @@ export const WORKOUT_LIBRARY: WorkoutVariant[] = [
   }),
   v({
     id: 'long-150', type: 'long', family: 'long', name: 'Easy long run 2.5 h', load: 5,
-    summary: 'Marathon-build long run. Near the 3 h cap (D3).',
+    summary: 'Marathon-build long run. Near the 3 h cap.',
     steps: [easy(150, 'min', 'Easy long running')],
     raceFocus: ['marathon'],
     phase: ['build', 'peak'],
     howTo: EASY_CUE + ' Fuel every 30 to 45 min. Slower is fine.',
-    why: 'Marathon builds include a few long runs of 28 to 35 km (D5); beyond about 3 h the cost outweighs the gain.',
+    why: 'Marathon builds include a few long runs of 28 to 35 km; beyond about 3 h the cost outweighs the gain.',
     source: 'Pfitzinger 2019; Humphrey 2016', evidence: 'Coaching practice',
     advanced: true,
   }),
@@ -989,92 +987,4 @@ export function variantsForRace(race: RaceFocus): WorkoutVariant[] {
 
 export function variantById(id: string): WorkoutVariant | undefined {
   return BY_ID.get(id);
-}
-
-// Custom workouts ---------------------------------------------------------------
-
-export type CustomUnit = 'min' | 's' | 'km' | 'm';
-
-export interface CustomBlock {
-  reps: number;
-  work: { value: number; unit: CustomUnit };
-  recover?: { value: number; unit: CustomUnit };
-  intensity: Intensity;
-}
-
-export interface CustomWorkoutInput {
-  type: WorkoutType;
-  name: string;
-  blocks: CustomBlock[];
-  warmupMin?: number;
-  cooldownMin?: number;
-}
-
-/** Types that count as quality sessions and so need a warm-up and cool-down (A6). */
-const QUALITY_TYPES: WorkoutType[] = ['hills', 'tempo', 'threshold', 'intervals', 'vo2max', 'racepace', 'timetrial'];
-
-const FAMILY_OF: Record<WorkoutType, WorkoutFamily> = {
-  easy: 'easy', long: 'long', runwalk: 'runwalk', strides: 'strides', hills: 'hills', tempo: 'tempo',
-  threshold: 'threshold', intervals: 'fartlek', vo2max: 'vo2max', racepace: 'racepace', longpace: 'longpace',
-  timetrial: 'timetrial', showup: 'showup',
-};
-
-const EFFORT_LABEL: Record<Intensity, string> = {
-  1: 'Very easy',
-  2: 'Easy',
-  3: 'Steady',
-  4: 'Threshold / race pace',
-  5: 'Hard',
-};
-
-const clampInt = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)));
-
-function hashId(text: string): string {
-  let h = 5381;
-  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
-  return h.toString(36);
-}
-
-/**
- * Builds a runner's own workout as a WorkoutVariant inside a type.
- * Quality types (hills, tempo, threshold, intervals, VO2max, race pace, time trial) always get a
- * warm-up and cool-down of 10 to 15 min (A6; default 12 and 10); other types only if asked.
- * Load and XP come from estimateLoad (time at each intensity), so harder sessions earn more XP.
- * The id is stable for the same input.
- */
-export function buildCustomVariant(input: CustomWorkoutInput): WorkoutVariant {
-  const quality = QUALITY_TYPES.includes(input.type);
-  const walkBreaks = input.type === 'runwalk';
-  const steps: WorkoutStep[] = [];
-  const warm = quality ? clampInt(input.warmupMin ?? 12, 10, 15) : Math.max(0, Math.round(input.warmupMin ?? 0));
-  const cool = quality ? clampInt(input.cooldownMin ?? 10, 10, 15) : Math.max(0, Math.round(input.cooldownMin ?? 0));
-  if (warm > 0) steps.push(walkBreaks ? walk(warm, 'min', undefined, 'Brisk walk') : wu(warm));
-  for (const b of input.blocks) {
-    const reps = clampInt(b.reps, 1, 50);
-    if (b.work.value <= 0) continue;
-    steps.push(go(EFFORT_LABEL[b.intensity], b.work.value, b.work.unit, b.intensity, reps));
-    if (b.recover && b.recover.value > 0) {
-      steps.push(walkBreaks ? walk(b.recover.value, b.recover.unit, reps) : jog(b.recover.value, b.recover.unit, reps));
-    }
-  }
-  if (cool > 0) steps.push(walkBreaks ? walk(cool, 'min', undefined, 'Easy walk') : cd(cool));
-  const { load } = estimateLoad(steps);
-  const name = input.name.trim() || 'My workout';
-  const top = Math.max(1, ...input.blocks.map((b) => b.intensity)) as Intensity;
-  return {
-    id: 'custom-' + input.type + '-' + hashId(JSON.stringify([input.type, name, input.blocks, warm, cool])),
-    type: input.type,
-    family: 'custom',
-    name,
-    summary: 'Your own ' + FAMILY_LABELS[FAMILY_OF[input.type]].toLowerCase() + ' session.',
-    load,
-    xpMultiplier: XP_MULTIPLIER[load],
-    steps,
-    approxMinutes: variantMinutes(steps),
-    howTo: top >= 4 ? 'Warm up fully, keep reps even and stop a rep early if form breaks.' : EASY_CUE,
-    why: 'You built this one. The running rules still check it against the rest of your week.',
-    source: 'Your design',
-    evidence: 'Coaching practice',
-    custom: true,
-  };
 }

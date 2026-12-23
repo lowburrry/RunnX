@@ -2,6 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
+import { isInstalled, isIPhone } from '@/lib/push.web';
+
 import { Sheet } from './chrome';
 import { Button, Icon, Txt } from './kit';
 import { C, F, R, S } from './theme';
@@ -25,9 +27,7 @@ function subscribe(listener: () => void) {
 }
 
 function snapshot() {
-  if (installed || displayMode?.matches || (typeof navigator !== 'undefined' && (navigator as Navigator & { standalone?: boolean }).standalone)) {
-    return 'installed';
-  }
+  if (installed || isInstalled()) return 'installed';
   return prompt ? 'prompt' : 'manual';
 }
 
@@ -61,10 +61,11 @@ if (typeof window !== 'undefined') {
 }
 
 function instructions() {
-  const { userAgent, maxTouchPoints } = navigator;
-  if (/iPhone|iPad|iPod/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1)) {
+  const { userAgent } = navigator;
+  if (isIPhone()) {
+    const inSafari = !/CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|Line\//.test(userAgent);
     return [
-      ['share-outline', 'Open this page in Safari and tap Share. If it’s hidden, open Safari’s page menu first.'],
+      ['share-outline', `${inSafari ? 'Tap' : 'Open this page in Safari, then tap'} Share. Can’t see it? It’s inside Safari’s page menu.`],
       ['add-circle-outline', 'Scroll down and tap Add to Home Screen.'],
       ['phone-portrait-outline', 'Turn on Open as Web App if shown, then tap Add.'],
     ];
@@ -85,6 +86,22 @@ function instructions() {
         ['download-outline', 'In Chrome or Edge, use the install icon in the address bar, or look for Install in the browser menu.'],
         ['apps-outline', 'Confirm, then open RunnX from your apps.'],
       ];
+}
+
+/** How to install on this device, step by step. */
+export function InstallSteps() {
+  return (
+    <View style={{ gap: S.md }}>
+      {instructions().map(([icon, step], index) => (
+        <View key={step} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+          <View aria-hidden style={{ backgroundColor: C.brandTint, padding: 8, borderRadius: R.sm }}>
+            <Icon name={icon} color={C.brandDark} />
+          </View>
+          <Txt v="body" style={{ flex: 1 }}>{index + 1}. {step}</Txt>
+        </View>
+      ))}
+    </View>
+  );
 }
 
 function InstallIcon({ onBrand }: { onBrand: boolean }) {
@@ -138,14 +155,7 @@ export function InstallGuide({ onBrand = false }: { onBrand?: boolean }) {
       {open && (
         <Sheet visible onClose={() => setOpen(false)} title="Install RunnX">
           <View style={{ gap: S.md }}>
-            {instructions().map(([icon, step], index) => (
-              <View key={step} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-                <View aria-hidden style={{ backgroundColor: C.brandTint, padding: 8, borderRadius: R.sm }}>
-                  <Icon name={icon} color={C.brandDark} />
-                </View>
-                <Txt v="body" style={{ flex: 1 }}>{index + 1}. {step}</Txt>
-              </View>
-            ))}
+            <InstallSteps />
             {!window.isSecureContext && <Txt v="small" color={C.inkSoft}>Use the HTTPS version of this site to install.</Txt>}
             {state === 'prompt' && <Button title="Install app" onPress={async () => { if (await requestInstall()) setOpen(false); }} />}
             <Button title="Done" variant="ghost" color={C.ink} onPress={() => setOpen(false)} />

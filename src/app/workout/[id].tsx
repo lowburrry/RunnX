@@ -1,5 +1,5 @@
 /**
- * Workout detail: purpose, range, the structured steps, watch status, and
+ * Workout detail: purpose, range, the structured steps, and
  * actions (start in app, just show up, move).
  */
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,15 +9,17 @@ import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CATALOG, formatRange } from '@/domain/catalog';
-import { DAY_LONG, prettyDate, weekday } from '@/domain/dates';
+import { DAY_LONG, addDays, prettyDate, weekday } from '@/domain/dates';
 import type { WorkoutStep } from '@/domain/types';
 import { variantById } from '@/domain/workoutLibrary';
+import { isTweaked, judgeEdit, longestAllowed, ofPlanned, originalOf, rootId } from '@/domain/workoutTweaks';
 import { useDerived, useStore } from '@/state/store';
-import { CloseButton } from '@/ui/chrome';
+import { CloseButton, Sheet } from '@/ui/chrome';
 import { WorkoutChart } from '@/ui/graphics';
 import { Button, Card, Icon, Pill, Rise, SectionTitle, Txt } from '@/ui/kit';
 import { RescheduleSheet } from '@/ui/reschedule';
 import { C, F, R, S, shade } from '@/ui/theme';
+import { WorkoutEditor } from '@/ui/workoutEditor';
 
 const INTENSITY = ['', 'Very easy', 'Easy', 'Steady', 'Hard', 'Very hard'];
 
@@ -28,9 +30,10 @@ function stepText(s: WorkoutStep) {
 
 export default function WorkoutDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const d = useDerived();
   const [moving, setMoving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const w = state.plan?.workouts.find((x) => x.id === id);
   if (!w) {
     return (
@@ -41,10 +44,12 @@ export default function WorkoutDetail() {
     );
   }
   const m = CATALOG[w.type];
-  const variant = w.variantId ? variantById(w.variantId) : undefined;
+  const variant = variantById(rootId(w.variantId) ?? '');
+  const original = originalOf(w, state.customWorkouts, d.sizing, state.goal);
   const run = state.runs.find((r) => r.id === w.finishedRunId);
   const upcoming = !run && w.date >= d.today;
-  const watch = state.runner.watches.includes('apple');
+  const raceDay = w.type === 'timetrial' && w.date === state.goal.race?.date;
+  const canTweak = upcoming && !raceDay && w.type !== 'showup';
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -74,7 +79,7 @@ export default function WorkoutDetail() {
         <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: S.lg }}>
           {run ? (
             <Rise delay={80} style={{ marginTop: S.lg }}>
-              <Card color={C.successTint} border="#BBF0CF">
+              <Card color={C.successTint} border="#BBF0CF" onPress={() => router.push(`/run/${run.id}`)}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, marginBottom: S.md }}>
                   <Icon name="checkmark-circle" size={24} color={C.success} />
                   <Txt v="h3" color={C.successDark}>Done · from {run.source === 'app' ? 'the RunnX recorder' : run.source === 'watch' ? 'your watch' : 'manual entry'}</Txt>
@@ -90,15 +95,19 @@ export default function WorkoutDetail() {
           ) : (
             <Rise delay={80} style={{ marginTop: S.lg }}>
               <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-                <Icon name={w.syncStatus === 'sent' ? 'watch' : w.syncStatus === 'queued' ? 'sync' : 'phone-portrait'} size={26} color={w.syncStatus === 'sent' ? C.success : C.inkSoft} />
+                <Icon name="phone-portrait" size={26} color={C.inkSoft} />
                 <View style={{ flex: 1 }}>
-                  <Txt v="h3">{w.syncStatus === 'sent' ? 'On your Apple Watch' : w.syncStatus === 'queued' ? 'Updating your watch' : watch ? 'Sent when it’s within 2 weeks' : 'Record it with RunnX'}</Txt>
+                  <Txt v="h3">Record it with RunnX</Txt>
                   <Txt v="small" color={C.muted}>
-                    {w.syncStatus === 'sent' ? 'Start it from the Workout app. The run comes back here when you finish.' : 'The app guides you step by step, with GPS.'}
+                    Take your phone along. RunnX records with GPS and guides you through each step.
                   </Txt>
                 </View>
               </Card>
             </Rise>
+          )}
+
+          {!run && w.date <= d.today && w.date >= addDays(d.today, -14) && (
+            <Button title="Already ran? Log it" icon="create-outline" variant="ghost" color={C.inkSoft} onPress={() => router.push({ pathname: '/log', params: { workoutId: w.id } })} style={{ marginTop: S.sm }} />
           )}
 
           <Rise delay={140}>
@@ -121,7 +130,8 @@ export default function WorkoutDetail() {
             </Rise>
           )}
 
-          <SectionTitle>Steps</SectionTitle>
+          <SectionTitle right={canTweak && <Button title="Tweak" icon="options" size="md" variant="outline" color={C.xp} onPress={() => setEditing(true)} />}>Steps</SectionTitle>
+          {isTweaked(w.variantId) && <Txt v="small" color={C.muted} style={{ marginBottom: S.sm }}>{original.name === w.title ? 'Tweaked by you.' : `Tweaked by you, from ${original.name}.`}</Txt>}
           <View style={{ gap: S.sm }}>
             {w.steps.map((s, i) => (
               <Rise key={i} delay={200 + i * 60}>
@@ -148,6 +158,22 @@ export default function WorkoutDetail() {
         </SafeAreaView>
       )}
       <RescheduleSheet workout={moving ? w : null} onClose={() => setMoving(false)} />
+      <Sheet visible={editing} onClose={() => setEditing(false)}>
+        {editing && (
+          <WorkoutEditor
+            session={ofPlanned(w)}
+            original={original}
+            judge={(s) => judgeEdit(d.checkInput, w, s)}
+            maxMinutes={longestAllowed(d.checkInput, w.weekIndex, w.date)}
+            canKeep
+            saveLabel="Save changes"
+            onSave={(s) => {
+              if (s !== original || isTweaked(w.variantId)) dispatch({ type: 'updateWorkout', id: w.id, patch: { title: s.name, purpose: s.summary, range: s.range, steps: s.steps, variantId: s.variantId, xpMultiplier: s.xpMultiplier } });
+              setEditing(false);
+            }}
+          />
+        )}
+      </Sheet>
     </View>
   );
 }

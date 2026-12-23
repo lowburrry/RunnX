@@ -89,6 +89,33 @@ export interface FinishedRun {
   plannedWorkoutId?: string;
   xp: number;
   demo?: boolean;
+  /** ISO date-time the run started. Runs logged by hand may not have one. */
+  startedAt?: string;
+  /** Time spent moving; durationMin is the total without pauses the runner made. */
+  movingMin?: number;
+  elevationGainM?: number;
+  elevationLossM?: number;
+  /** One entry per km; the last one may be shorter. */
+  splits?: RunSplit[];
+  /** What happened in each step of a structured workout. */
+  steps?: StepResult[];
+  /** A route was recorded. It is kept on this device only, never in the cloud copy. */
+  hasRoute?: boolean;
+  notes?: string;
+}
+
+export interface RunSplit {
+  km: number;
+  sec: number;
+  elevationM?: number;
+}
+
+export interface StepResult {
+  label: string;
+  kind: StepKind;
+  intensity: WorkoutStep['intensity'];
+  sec: number;
+  distanceKm: number;
 }
 
 export interface Week {
@@ -113,9 +140,13 @@ export interface Plan {
   phases: Phase[];
   weeks: Week[];
   workouts: PlannedWorkout[];
+  /** Week the current race or time-goal block starts on. Weeks before it are plain habit weeks. */
+  blockStart?: number;
 }
 
 export type RaceDistance = '5k' | '10k' | 'half' | 'marathon';
+
+export type TimeSlot = 'morning' | 'lunch' | 'evening';
 
 export interface Goal {
   why: 'habit' | 'faster' | 'race' | 'health' | 'return';
@@ -123,7 +154,9 @@ export interface Goal {
     runsPerWeek: number;
     /** 0 = Monday ... 6 = Sunday */
     days: number[];
-    time: 'morning' | 'lunch' | 'evening';
+    /** The usual slot; `times` overrides it for single days. */
+    time: TimeSlot;
+    times?: Partial<Record<number, TimeSlot>>;
     cue?: string;
   };
   race?: {
@@ -131,6 +164,8 @@ export interface Goal {
     date: string;
     targetTime?: string;
     kind: 'race' | 'timetrial';
+    /** What the runner calls it, such as the race's name. */
+    name?: string;
   };
 }
 
@@ -139,7 +174,7 @@ export type WatchBrand = 'apple' | 'garmin' | 'coros' | 'suunto';
 export interface Runner {
   name: string;
   mode: RunnerMode;
-  /** Running level, set once from the onboarding answers. Runners can't change it. */
+  /** Running level: placed at onboarding, then raised by RunnX as real runs come in. Runners can't change it. */
   experience: 'none' | 'some' | 'lots';
   /** Weekly distance and run count at onboarding, used to size runs. */
   weeklyKm?: number;
@@ -147,12 +182,18 @@ export interface Runner {
   longestRecentKm?: number;
   /** Why RunnX placed the runner at this level, shown on Profile. */
   levelReason?: string;
+  /** Runners placed as beginners unlock workout types step by step, even after their level rises. */
+  onBeginnerPath?: boolean;
+  /** Unlock stage the runner opened early, after reading the advice. */
+  openedStage?: number;
   canJog10: boolean;
   xp: number;
   protectors: number;
   watches: WatchBrand[];
   reminders: boolean;
   injuryPaused: boolean;
+  /** Date the injury pause was switched on. Every week until it ends is frozen. */
+  pausedSince?: string;
 }
 
 export interface Quest {
@@ -162,6 +203,8 @@ export interface Quest {
   progress: number;
   goal: number;
   xp: number;
+  /** The XP was collected. */
+  claimed?: boolean;
 }
 
 export interface Friend {

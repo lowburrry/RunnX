@@ -15,8 +15,6 @@ export interface WorkoutMeta {
   unlockStage: number;
   /** Only offered to absolute beginners (code G5). */
   beginnerOnly?: boolean;
-  /** Optional extra: shown with a note on when it's worth it. */
-  optional?: string;
   purpose: string;
   why: string;
 }
@@ -43,14 +41,12 @@ export const CATALOG: Record<WorkoutType, WorkoutMeta> = {
   strides: {
     type: 'strides', label: 'Easy + strides', short: 'Strides', color: '#A855F7', tint: '#F5EDFF', icon: 'flash',
     baseXp: 12, hard: false, unlockStage: 4,
-    optional: 'Optional. Strides take some practice to do well: smooth and quick, never a sprint. Skip them if you are unsure.',
     purpose: 'Easy running with a few short, relaxed fast bursts.',
     why: 'Strides teach good form at speed without tiring you out.',
   },
   hills: {
     type: 'hills', label: 'Hill repeats', short: 'Hills', color: '#A855F7', tint: '#F5EDFF', icon: 'trending-up',
     baseXp: 18, hard: true, unlockStage: 4,
-    optional: 'Optional. Only worth it if you have a steady hill nearby. A flat fartlek gives most of the same benefit.',
     purpose: 'Strength in disguise. Short climbs, easy jog down.',
     why: 'Hills build leg strength and power with less pounding than flat speed work.',
   },
@@ -106,15 +102,18 @@ export const CATALOG: Record<WorkoutType, WorkoutMeta> = {
 
 export const REST_COLOR = '#94A3B8';
 
-/** Beginner path. Levels plus kept weeks unlock the next stage. */
+/** Beginner path. Kept weeks move it along; only the planner asks for a level. Read through compass.ts. */
 export const UNLOCK_PATH = [
   { stage: 0, title: 'Any run counts', icon: 'footsteps', level: 1, keptWeeks: 0, line: 'Run your weekly count, any days, any length.' },
-  { stage: 1, title: 'Build your own week', icon: 'construct', level: 3, keptWeeks: 3, line: 'You have a habit. Time to plan your week.' },
-  { stage: 2, title: 'Tempo runs', icon: 'speedometer', level: 5, keptWeeks: 6, line: 'Your base is ready for comfortably hard running.' },
-  { stage: 3, title: 'Threshold & intervals', icon: 'pulse', level: 7, keptWeeks: 9, line: 'Time for structured faster running.' },
-  { stage: 4, title: 'VO2max, race pace, strides & hills', icon: 'repeat', level: 9, keptWeeks: 12, line: 'You have earned your top gear.' },
-  { stage: 5, title: 'Challenges (optional)', icon: 'trophy', level: 11, keptWeeks: 16, line: 'For when you want to step up your game.' },
+  { stage: 1, title: 'Build your own week', icon: 'construct', level: 3, keptWeeks: 0, line: 'You know the ropes. Time to plan your week.' },
+  { stage: 2, title: 'Tempo runs', icon: 'speedometer', level: 1, keptWeeks: 1, line: 'Your first taste of comfortably hard running.' },
+  { stage: 3, title: 'Threshold & intervals', icon: 'pulse', level: 1, keptWeeks: 2, line: 'Time for structured faster running.' },
+  { stage: 4, title: 'VO2max, race pace, strides & hills', icon: 'repeat', level: 1, keptWeeks: 3, line: 'You have earned your top gear.' },
 ];
+
+/** "Level 3", "2 kept weeks" or "Open". */
+export const unlockText = (s: (typeof UNLOCK_PATH)[number]) =>
+  [s.level > 1 && `Level ${s.level}`, s.keptWeeks > 0 && `${s.keptWeeks} kept week${s.keptWeeks > 1 ? 's' : ''}`].filter(Boolean).join(' and ') || 'Open';
 
 const r = (min: number, max: number, unit: Range['unit']): Range => ({ min, max, unit });
 
@@ -204,20 +203,29 @@ export interface RunSizes {
   longShare: number;
 }
 
+/** The shortest useful long and easy runs for someone who can run 30 minutes. */
+const MIN_LONG_KM = 5.5;
+const MIN_EASY_KM = 3;
+
 const half = (n: number) => Math.max(1, Math.round(n * 2) / 2);
 const band = (mid: number, lo: number, hi: number): Range => r(half(mid * lo), Math.max(half(mid * lo) + 1, half(mid * hi)), 'km');
 
 /**
  * Easy and long run sizes from weekly distance and runs per week. The long
  * run aims for about twice an easy run (Pfitzinger, Hudson), capped at about
- * 35% of the week, or 40% when running 3 times a week or fewer (code D2).
+ * 35% of the week, or 40% when running 3 times a week or fewer (code D2). It
+ * also stays close to the longest run the runner has done lately.
  */
-export function runSizes(weeklyKm: number, runsPerWeek: number): RunSizes {
+export function runSizes(weeklyKm: number, runsPerWeek: number, longestKm = 0): RunSizes {
   const n = Math.min(7, Math.max(2, Math.round(runsPerWeek)));
   const w = Math.max(6, weeklyKm);
   const longShare = Math.min(2 / (n + 1), n <= 3 ? 0.4 : 0.35);
-  const long = w * longShare;
-  const easy = (w - long) / (n - 1);
+  // Anyone sized in km can already run 30 minutes, so low mileage never shrinks a long run below that.
+  const share = Math.max(w * longShare, Math.min(longestKm * 0.9, w * 0.4));
+  // Never a leap past what they have already run in one go.
+  const reach = longestKm > 0 ? Math.max(longestKm, w / n) * 1.05 : Infinity;
+  const long = Math.max(MIN_LONG_KM, Math.min(share, reach));
+  const easy = Math.min(Math.max((w - long) / (n - 1), MIN_EASY_KM), long / 1.5);
   return { easy: band(easy, 0.85, 1.15), long: band(long, 0.9, 1.15), weeklyKm: w, longShare };
 }
 

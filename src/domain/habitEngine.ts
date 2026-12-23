@@ -3,9 +3,9 @@
  * It reads each week's target from the plan, so taper and recovery weeks
  * never break a streak.
  */
-import { CATALOG, UNLOCK_PATH } from './catalog';
+import { CATALOG } from './catalog';
 import { addDays } from './dates';
-import type { FinishedRun, Plan, PlannedWorkout, WeekResult, WeekStatus } from './types';
+import type { FinishedRun, Goal, Plan, PlannedWorkout, TimeSlot, WeekResult, WeekStatus } from './types';
 
 export const RANGE_BONUS = 5;
 export const PROTECTOR_EVERY = 4;
@@ -31,16 +31,26 @@ export function maxXpFor(w: PlannedWorkout): number {
   return baseXpFor(w) + RANGE_BONUS;
 }
 
+/** How much of a planned run was done: 1 from the bottom of its range up. */
+export function completionOf(w: Pick<PlannedWorkout, 'type' | 'range'> | undefined, run: Pick<FinishedRun, 'distanceKm' | 'durationMin'>): number {
+  if (!w || w.type === 'showup' || w.range.min <= 0) return 1;
+  // A run logged by time only is compared by time, at an easy 6:30 per km.
+  const done = w.range.unit === 'min' ? run.durationMin : run.distanceKm || run.durationMin / 6.5;
+  return done >= w.range.min * 0.95 ? 1 : Math.max(0, done / w.range.min);
+}
+
 export interface XpBreakdown {
   base: number;
   rangeBonus: number;
+  /** Share of the planned run that was done, 0 to 1. A shorter run earns that share of the base XP. */
+  completion: number;
   multiplier: number;
   capped: boolean;
   total: number;
 }
 
 /**
- * XP for a finished run. The weekly cap means extra or harder running than
+ * XP for a finished run. Stopping short of the plan earns a matching share. The weekly cap means extra or harder running than
  * planned earns nothing more.
  */
 export function xpForRun(
@@ -50,13 +60,14 @@ export function xpForRun(
   earnedThisWeek: number,
   weekCap: number,
 ): XpBreakdown {
-  const base = workout ? baseXpFor(workout) : CATALOG.easy.baseXp;
+  const completion = completionOf(workout, run);
+  const base = Math.max(1, Math.round((workout ? baseXpFor(workout) : CATALOG.easy.baseXp) * completion));
   const rangeBonus = workout && inRange(workout, run) ? RANGE_BONUS : 0;
   const multiplier = streakMultiplier(streakWeeks);
   const raw = Math.round((base + rangeBonus) * multiplier);
   const room = Math.max(0, Math.round(weekCap * multiplier) - earnedThisWeek);
   const total = Math.min(raw, room);
-  return { base, rangeBonus, multiplier, capped: total < raw, total };
+  return { base, rangeBonus, completion, multiplier, capped: total < raw, total };
 }
 
 /**
@@ -88,7 +99,7 @@ export function weekResults(plan: Plan, runs: FinishedRun[], today: string, paus
     const wr = runs.filter((r) => r.date >= week.startDate && r.date <= end);
     const done = wr.length;
     let status: WeekStatus;
-    if (pausedWeeks.includes(week.index)) status = 'paused';
+    if (pausedWeeks.includes(week.index) && done < week.targetRuns) status = 'paused';
     else if (week.startDate > today) status = 'upcoming';
     else if (done >= week.targetRuns) status = 'kept';
     else if (end >= today) status = 'in-progress';
@@ -106,11 +117,12 @@ export function weekResults(plan: Plan, runs: FinishedRun[], today: string, paus
 }
 
 /**
- * Applies protectors to missed weeks in order and counts the current streak.
- * Returns the results with protected weeks marked.
+ * Walks past weeks in order: every 4 kept weeks earns a protector (2 at most
+ * in stock), and a missed week uses one or ends the streak. Returns the
+ * results with protected weeks marked.
  */
-export function computeStreak(results: WeekResult[], protectorsAvailable: number) {
-  let protectors = protectorsAvailable;
+export function computeStreak(results: WeekResult[]) {
+  let protectors = 0;
   let streak = 0;
   let keptTotal = 0;
   const marked = results.map((r) => ({ ...r }));
@@ -118,8 +130,9 @@ export function computeStreak(results: WeekResult[], protectorsAvailable: number
     if (r.status === 'kept') {
       streak++;
       keptTotal++;
+      if (keptTotal % PROTECTOR_EVERY === 0) protectors = Math.min(MAX_PROTECTORS, protectors + 1);
     } else if (r.status === 'missed') {
-      if (protectors > 0) {
+      if (protectors > 0 && streak > 0) {
         protectors--;
         r.status = 'protected';
       } else streak = 0;
@@ -128,15 +141,9 @@ export function computeStreak(results: WeekResult[], protectorsAvailable: number
   return { streak, keptTotal, protectorsLeft: protectors, results: marked };
 }
 
-export function protectorsEarned(keptTotal: number): number {
-  return Math.min(MAX_PROTECTORS, Math.floor(keptTotal / PROTECTOR_EVERY));
-}
-
-/** Beginner path stage reached, given level and kept weeks. */
-export function unlockedStage(level: number, keptWeeks: number): number {
-  let stage = 0;
-  for (const s of UNLOCK_PATH) if (level >= s.level && keptWeeks >= s.keptWeeks) stage = s.stage;
-  return stage;
+/** The runner's usual time slot on a weekday (0 = Monday). */
+export function timeFor(habit: Goal['habit'], day: number): TimeSlot {
+  return habit.times?.[day] ?? habit.time;
 }
 
 /**

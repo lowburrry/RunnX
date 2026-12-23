@@ -6,7 +6,9 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import '@/lib/location';
 import { StoreProvider, useStore } from '@/state/store';
+import { ReminderSync } from '@/ui/reminders';
 import { C } from '@/ui/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -42,6 +44,7 @@ export default function Layout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StoreProvider>
+        <ReminderSync />
         <StatusBar style="dark" />
         <Root />
       </StoreProvider>

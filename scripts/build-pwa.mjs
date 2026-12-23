@@ -74,6 +74,34 @@ self.addEventListener('fetch', (event) => {
     }
   }
 });
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'activate') event.waitUntil(self.skipWaiting());
+});
+
+// Every push has to show something: iPhones take the permission away from apps that stay silent.
+self.addEventListener('push', (event) => {
+  let message = {};
+  try {
+    message = event.data?.json() ?? {};
+  } catch {}
+  event.waitUntil(self.registration.showNotification(message.title || 'RunnX', {
+    body: message.body || 'Your plan is ready when you are.',
+    icon: message.kind === 'quiet' ? '/icons/nudge-quiet.png' : '/icons/nudge.png',
+    badge: '/icons/badge.png',
+    tag: 'runnx-nudge',
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    // An open app is only brought forward: loading a page could interrupt a run being recorded.
+    const [open] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (open) await open.focus();
+    else await self.clients.openWindow('/');
+  })());
+});
 `;
 
 await writeFile(resolve(dist, 'sw.js'), worker);

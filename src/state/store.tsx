@@ -6,16 +6,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { addDays, mondayOf, todayISO } from '@/domain/dates';
-import { computeStreak, levelFor, matchRun, weekCap, protectorsEarned, unlockedStage, weekResults, xpForRun, type XpBreakdown } from '@/domain/habitEngine';
-import { addWorkout, copyWeek, createBlock, defaultRange, moveWorkout, removeWorkout, resizeWorkout, swapWorkout, type VariantPick } from '@/domain/planEngine';
-import { profileFromPlacement, updateProfile, type AbilityProfile, type RunSample } from '@/domain/abilityEngine';
-import { applySync } from '@/domain/syncEngine';
+import { addDays, mondayOf, todayISO, weekday } from '@/domain/dates';
+import { computeStreak, levelFor, matchRun, weekResults, xpForRun, type XpBreakdown } from '@/domain/habitEngine';
+import { addWorkout, copyWeek, createBlock, defaultRange, extendPlan, moveWorkout, reframe, removeWorkout, resizeWorkout, swapWorkout, type VariantPick } from '@/domain/planEngine';
+import { compassStage } from '@/domain/compass';
+import { placeRunner, profileFromPlacement, toSample, updateProfile, type AbilityProfile, type RunSample } from '@/domain/abilityEngine';
+import { withQuests } from '@/domain/quests';
+import { clearMockSync } from '@/domain/syncEngine';
 import { accountEmail, supabase } from '@/lib/supabase';
 import type { CloudState } from '@/data/cloudSync';
+import { clearRoutes } from '@/data/routes';
 import { loadCloud, saveCloud, type SyncStatus } from '@/state/cloud';
+import { clearRun } from '@/state/liveRun';
 import { switchReviewOwner } from '@/state/raceReviews';
-import type { FinishedRun, Friend, Goal, LeagueMember, Plan, Quest, Range, Runner, RunnerMode, RunSource, WatchBrand, WorkoutType } from '@/domain/types';
+import type { FinishedRun, Friend, Goal, LeagueMember, Plan, PlannedWorkout, Quest, Range, Runner, RunnerMode, RunSource, TimeSlot, WatchBrand, WorkoutType } from '@/domain/types';
 
 export interface OnboardingAnswers {
   name: string;
@@ -31,12 +35,16 @@ export interface OnboardingAnswers {
   injury: boolean;
   runsPerWeek: number;
   days: number[];
-  time: Goal['habit']['time'];
+  time: TimeSlot;
+  times?: Partial<Record<number, TimeSlot>>;
   race?: Goal['race'];
   watches: WatchBrand[];
   reminders: boolean;
-  /** The runner's own first week: which run on which weekday (0 = Monday). */
-  firstWeek: { day: number; type: WorkoutType; range?: Range; variant?: VariantPick }[];
+  /**
+   * The runner's own first runs: which run on which weekday (0 = Monday), this
+   * week (0) or next (1). Empty when they skipped planning; so is `days`.
+   */
+  firstWeek: { day: number; week?: 0 | 1; type: WorkoutType; range?: Range; variant?: VariantPick }[];
 }
 
 export interface RunResult {
@@ -69,21 +77,15 @@ interface State {
   /** RunnX's memory of the runner's ability, recalibrated from every run. */
   profile: AbilityProfile | null;
   lastResult?: RunResult;
+  /** The quest just collected, for its celebration. */
+  lastQuest?: { id: string; xp: number; levelBefore: number; levelAfter: number };
+  /** Start date of the last protected week whose animation was shown. */
+  seenProtected?: string;
 }
 
 /** Finished runs as the ability engine reads them. */
 export function runSamples(runs: FinishedRun[], plan: Plan | null): RunSample[] {
-  return runs.map((r) => ({
-    date: r.date,
-    distanceKm: r.distanceKm,
-    durationMin: r.durationMin,
-    avgHr: r.avgHr,
-    maxHr: r.maxHr,
-    cadence: r.cadence,
-    effort: r.effort,
-    isRace: r.isRace,
-    workoutType: plan?.workouts.find((w) => w.id === r.plannedWorkoutId)?.type,
-  }));
+  return runs.map((r) => toSample(r, plan?.workouts.find((w) => w.id === r.plannedWorkoutId)?.type));
 }
 
 export interface CustomWorkout extends VariantPick {
@@ -93,7 +95,23 @@ export interface CustomWorkout extends VariantPick {
 type Action =
   | { type: 'hydrate'; state: State }
   | { type: 'onboard'; answers: OnboardingAnswers }
-  | { type: 'finishRun'; workoutId?: string; distanceKm: number; durationMin: number; source: RunSource; showUp?: boolean }
+  | {
+      type: 'finishRun';
+      /** Made by the caller when it stores something next to the run, such as its route. */
+      id?: string;
+      workoutId?: string;
+      distanceKm: number;
+      durationMin: number;
+      source: RunSource;
+      showUp?: boolean;
+      /** For runs logged later; today when omitted. */
+      date?: string;
+      details?: Partial<Pick<FinishedRun, 'startedAt' | 'movingMin' | 'elevationGainM' | 'elevationLossM' | 'splits' | 'steps' | 'hasRoute' | 'notes' | 'avgHr' | 'maxHr' | 'cadence' | 'effort' | 'isRace'>>;
+    }
+  | { type: 'updateWorkout'; id: string; patch: Partial<Pick<PlannedWorkout, 'title' | 'purpose' | 'range' | 'steps' | 'variantId' | 'xpMultiplier' | 'date'>> }
+  | { type: 'startChallenge'; race: NonNullable<Goal['race']> }
+  | { type: 'endChallenge' }
+  | { type: 'openStage'; stage: number }
   | { type: 'rateEffort'; runId: string; effort: number }
   | { type: 'move'; id: string; date: string }
   | { type: 'addRun'; weekIndex: number; date: string; workoutType: WorkoutType; range?: Range; variant?: VariantPick }
@@ -105,10 +123,14 @@ type Action =
   | { type: 'removeCustomWorkout'; id: string }
   | { type: 'addPrDistance'; km: number }
   | { type: 'removePrDistance'; km: number }
-  | { type: 'toggleWatch'; brand: WatchBrand }
   | { type: 'setReminders'; on: boolean }
   | { type: 'toggleInjuryPause' }
   | { type: 'questTick'; id: string }
+  | { type: 'completeQuest'; id: string }
+  | { type: 'refresh' }
+  | { type: 'claimQuest'; id: string }
+  | { type: 'setSchedule'; days: number[]; times: Partial<Record<number, TimeSlot>> }
+  | { type: 'seeProtector'; week: string }
   | { type: 'reset' };
 
 const STORAGE_KEY = 'runnx/state/v1';
@@ -140,96 +162,110 @@ function modeFor(a: OnboardingAnswers): RunnerMode {
   return 'self-planner';
 }
 
-function starterQuests(watches: WatchBrand[]): Quest[] {
-  return [
-    { id: 'plan', title: 'Plan next week before Sunday', icon: 'create', progress: 0, goal: 1, xp: 10 },
-    { id: 'week', title: 'Run on all your planned days', icon: 'calendar', progress: 0, goal: 3, xp: 15 },
-    { id: 'effort', title: 'Rate your effort after a run', icon: 'happy', progress: 0, goal: 1, xp: 5 },
-    { id: 'move', title: 'Move a run using the check-in', icon: 'swap-horizontal', progress: 0, goal: 1, xp: 5 },
-    { id: 'watch', title: 'Connect your watch', icon: 'watch', progress: watches.length ? 1 : 0, goal: 1, xp: 10 },
-  ];
+/** Weeks frozen by an injury pause, including every week since a pause that's still on. */
+function frozenWeeks(state: State, today: string): number[] {
+  const since = state.runner.injuryPaused && state.runner.pausedSince;
+  if (!since || !state.plan) return state.pausedWeeks;
+  const during = state.plan.weeks.filter((w) => addDays(w.startDate, 6) >= since && w.startDate <= today).map((w) => w.index);
+  return [...new Set([...state.pausedWeeks, ...during])];
 }
 
-const FRIENDS: Friend[] = [
-  { id: 'f1', name: 'Maya', color: '#A855F7', goal: 4, doneThisWeek: 2, sharedStreak: 6 },
-  { id: 'f2', name: 'Jonas', color: '#0EA5E9', goal: 2, doneThisWeek: 0, sharedStreak: 3 },
-];
+const LEVEL_RANK: Record<RunnerMode, number> = { beginner: 0, improver: 1, 'self-planner': 2 };
+const LEVEL_UP_DAYS = 28;
+const LEVEL_UP_MIN_RUNS = 6;
 
-function league(name: string): LeagueMember[] {
-  const others = [
-    ['Aisha', '#F59E0B', 100], ['Leo', '#22C55E', 100], ['Priya', '#3B82F6', 83], ['Tom', '#EF4444', 75], ['Sofia', '#A855F7', 67],
-    ['Ken', '#14B8A6', 67], ['Nina', '#F97316', 50], ['Ollie', '#64748B', 33], ['Zara', '#E11D48', 33],
-  ] as const;
-  return [
-    ...others.map(([n, c, p], i) => ({ id: `l${i}`, name: n, color: c, completion: p })),
-    { id: 'me', name, color: '#FF6B2C', completion: 0, isMe: true },
-  ];
+/** Raises the runner's level once four weeks of real runs show it. Never lowers it. */
+function recalibrateLevel(runner: Runner, runs: FinishedRun[], today: string): Runner {
+  const recent = runs.filter((r) => !r.demo && r.date > addDays(today, -LEVEL_UP_DAYS) && r.date <= today);
+  const first = runs.filter((r) => !r.demo).reduce((m, r) => (r.date < m ? r.date : m), today);
+  if (recent.length < LEVEL_UP_MIN_RUNS || first > addDays(today, -(LEVEL_UP_DAYS - 7))) return runner;
+  const weeks = LEVEL_UP_DAYS / 7;
+  const placed = placeRunner({
+    weeklyKm: recent.reduce((s, r) => s + r.distanceKm, 0) / weeks,
+    runsPerWeek: recent.length / weeks,
+    longestRecentRunKm: Math.max(...recent.map((r) => r.distanceKm)),
+    canRun30MinNonstop: runner.canJog10 || recent.some((r) => r.durationMin >= 30 && r.distanceKm > 0 && r.avgPaceSecPerKm <= 480),
+  });
+  if (LEVEL_RANK[placed.mode] <= LEVEL_RANK[runner.mode]) return runner;
+  return {
+    ...runner,
+    mode: placed.mode,
+    experience: placed.experience,
+    canJog10: true,
+    levelReason: `Moved up from your last four weeks of running. ${placed.reason}`,
+    onBeginnerPath: runner.onBeginnerPath ?? runner.mode === 'beginner',
+  };
 }
+
+/** Run sizes follow what the runner actually does, starting from what they told us. */
+const sizingOf = (s: State): Runner => ({
+  ...s.runner,
+  weeklyKm: s.profile?.weeklyKmBaseline || s.runner.weeklyKm,
+  longestRecentKm: s.profile?.longestRecentKm || s.runner.longestRecentKm,
+});
+
+const onPath = (r: Runner) => r.onBeginnerPath ?? r.mode === 'beginner';
+const finishQuest = (quests: Quest[], id: string) => quests.map((q) => (q.id === id ? { ...q, progress: q.goal } : q));
 
 /**
- * Seeds three past weeks of demo runs so the streak, progress and league
- * screens have something to show in the preview. Marked demo: true.
+ * Older versions seeded three weeks of made-up runs before the first real week.
+ * They no longer count anywhere, so a saved state from then drops them.
  */
-function seedDemoRuns(plan: Plan, today: string): FinishedRun[] {
-  const runs: FinishedRun[] = [];
-  // Absolute beginners have no planned runs: a few free runs on any days.
-  if (plan.workouts.length === 0) {
-    for (const week of plan.weeks) {
-      [1, 3, 5, 6, 2].slice(0, week.targetRuns).forEach((d, i) => {
-        const date = addDays(week.startDate, d);
-        if (date >= today) return;
-        const mins = 18 + ((week.index + i) % 3) * 3;
-        const km = Math.round((mins / 7.5) * 10) / 10;
-        runs.push({ id: `demo-${date}`, source: 'app', date, distanceKm: km, durationMin: mins, avgPaceSecPerKm: Math.round((mins * 60) / km), effort: 2, xp: 0, demo: true });
-      });
-    }
-    return runs;
-  }
-  for (const w of plan.workouts) {
-    if (w.date >= today) continue;
-    const km = w.range.unit === 'km' ? (w.range.min + w.range.max) / 2 : ((w.range.min + w.range.max) / 2) / 7;
-    const mins = w.range.unit === 'min' ? (w.range.min + w.range.max) / 2 : km * 6.2;
-    const hard = ['tempo', 'threshold', 'intervals', 'vo2max', 'racepace', 'hills'].includes(w.type);
-    runs.push({
-      id: `demo-${w.id}`, source: 'watch', date: w.date, distanceKm: Math.round(km * 10) / 10, durationMin: Math.round(mins), avgPaceSecPerKm: Math.round((mins * 60) / km),
-      avgHr: (hard ? 162 : 142) - w.weekIndex, maxHr: 190, cadence: 166 + w.weekIndex, effort: hard ? 4 : 2, xp: 0, plannedWorkoutId: w.id, demo: true,
-    });
-  }
-  return runs;
+function dropDemo(state: State, today: string): State {
+  if (!state.plan || !state.runs.some((r) => r.demo)) return { ...state, friends: [], league: [] };
+  const SEEDED = 3;
+  const plan = state.plan;
+  const runs = state.runs.filter((r) => !r.demo);
+  const weeks = plan.weeks.slice(SEEDED).map((w) => ({ ...w, index: w.index - SEEDED }));
+  const next: Plan = {
+    ...plan,
+    startDate: weeks[0]?.startDate ?? plan.startDate,
+    weeks,
+    phases: plan.phases.filter((p) => p.endWeek >= SEEDED).map((p) => ({ ...p, startWeek: Math.max(0, p.startWeek - SEEDED), endWeek: p.endWeek - SEEDED })),
+    workouts: plan.workouts
+      .filter((w) => w.weekIndex >= SEEDED)
+      .map((w) => ({ ...w, weekIndex: w.weekIndex - SEEDED, finishedRunId: runs.some((r) => r.id === w.finishedRunId) ? w.finishedRunId : undefined })),
+    blockStart: state.goal.race ? 0 : undefined,
+  };
+  const { runner } = state;
+  const placed = profileFromPlacement({ weeklyKm: runner.weeklyKm ?? 0, runsPerWeek: runner.runsPerWeekNow ?? 0, longestRecentRunKm: runner.longestRecentKm, canRun30MinNonstop: runner.canJog10 }, next.startDate);
+  const demoXp = state.runs.reduce((t, r) => t + (r.demo ? r.xp : 0), 0);
+  return {
+    ...state,
+    plan: next,
+    runs,
+    runner: { ...runner, xp: Math.max(0, runner.xp - demoXp) },
+    profile: runs.length ? updateProfile(placed, runSamples(runs, next), today) : placed,
+    pausedWeeks: state.pausedWeeks.filter((i) => i >= SEEDED).map((i) => i - SEEDED),
+    seenProtected: undefined,
+    lastResult: undefined,
+    friends: [],
+    league: [],
+  };
 }
 
-function withXp(plan: Plan, runs: FinishedRun[], today: string): { runs: FinishedRun[]; xp: number } {
-  let total = 0;
-  let streak = 0;
-  const out: FinishedRun[] = [];
-  for (const week of plan.weeks) {
-    const end = addDays(week.startDate, 6);
-    const wr = runs.filter((r) => r.date >= week.startDate && r.date <= end);
-    const cap = weekCap(plan.workouts.filter((w) => w.weekIndex === week.index), week.targetRuns);
-    let earned = 0;
-    for (const r of wr) {
-      const w = plan.workouts.find((p) => p.id === r.plannedWorkoutId);
-      const xp = xpForRun(w, r, streak, earned, cap).total;
-      earned += xp;
-      out.push({ ...r, xp });
-    }
-    total += earned;
-    if (end < today && wr.length >= week.targetRuns) streak++;
-  }
-  return { runs: out, xp: total };
+/** Adds weeks to a plan that is about to run out. */
+function rollOn(state: State, today: string): State {
+  const plan = state.plan && extendPlan(state.plan, state.runner, state.goal, today);
+  return plan === state.plan ? state : { ...state, plan };
 }
 
 function reducer(state: State, action: Action): State {
   const today = todayISO();
   switch (action.type) {
-    case 'hydrate':
-      return { ...initialState, ...action.state };
+    case 'hydrate': {
+      const restored = dropDemo({ ...initialState, ...action.state, quests: action.state.onboarded ? withQuests(action.state.quests) : [] }, today);
+      if (restored.plan) restored.plan = clearMockSync(restored.plan);
+      return rollOn(restored, today);
+    }
+    case 'refresh':
+      return rollOn(state, today);
     case 'reset':
       return initialState;
     case 'onboard': {
       const a = action.answers;
       const mode = modeFor(a);
-      const goal: Goal = { why: a.why, habit: { runsPerWeek: a.runsPerWeek, days: a.days, time: a.time }, race: a.race };
+      const goal: Goal = { why: a.why, habit: { runsPerWeek: a.runsPerWeek, days: a.days, time: a.time, times: a.times }, race: a.race };
       const runner: Runner = {
         ...initialState.runner,
         name: a.name || 'Runner',
@@ -239,39 +275,33 @@ function reducer(state: State, action: Action): State {
         runsPerWeekNow: a.runsPerWeekNow,
         longestRecentKm: a.longestRecentKm,
         levelReason: a.levelReason,
+        onBeginnerPath: mode === 'beginner',
         canJog10: a.canJog10,
         watches: a.watches,
         reminders: a.reminders,
       };
-      // Demo: the block starts three weeks back, and those weeks repeat the
-      // runner's first week, so the streak and progress screens have history.
-      const start = addDays(mondayOf(today), -21);
+      const start = mondayOf(today);
       let plan = createBlock({ runner, goal, startDate: start });
-      for (let w = 0; w <= 3; w++) {
-        for (const r of a.firstWeek) plan = addWorkout(plan, w, addDays(plan.weeks[w].startDate, r.day), r.type, r.range ?? defaultRange(r.type, runner, goal), goal, r.variant);
+      for (const r of a.firstWeek) {
+        const week = plan.weeks[r.week ?? 0];
+        if (week) plan = addWorkout(plan, week.index, addDays(week.startDate, r.day), r.type, r.range ?? defaultRange(r.type, runner, goal), goal, r.variant);
       }
-      const seeded = withXp(plan, seedDemoRuns(plan, today), today);
-      plan = { ...plan, workouts: plan.workouts.map((w) => ({ ...w, finishedRunId: seeded.runs.find((r) => r.plannedWorkoutId === w.id)?.id })) };
-      plan = applySync(plan, today, a.watches);
-      const start0 = profileFromPlacement({ weeklyKm: a.weeklyKm, runsPerWeek: a.runsPerWeekNow, longestRecentRunKm: a.longestRecentKm, canRun30MinNonstop: a.canJog10 }, start);
-      const samples = runSamples(seeded.runs, plan);
-      let profile = start0;
-      for (let w = 1; w <= 3; w++) {
-        const upTo = addDays(start, w * 7 - 1);
-        profile = updateProfile(profile, samples.filter((s) => s.date <= upTo), upTo);
-      }
-      profile = updateProfile(profile, samples, today);
+      // Joining mid-week: the first week only asks for what still fits.
+      const fits = a.firstWeek.filter((r) => !r.week).length || Math.ceil((7 - weekday(today)) / 2);
+      plan = { ...plan, weeks: plan.weeks.map((w) => (w.index === 0 ? { ...w, targetRuns: Math.max(1, Math.min(w.targetRuns, fits)) } : w)) };
       return {
         ...state,
         onboarded: true,
-        profile,
-        runner: { ...runner, xp: seeded.xp },
+        profile: profileFromPlacement({ weeklyKm: a.weeklyKm, runsPerWeek: a.runsPerWeekNow, longestRecentRunKm: a.longestRecentKm, canRun30MinNonstop: a.canJog10 }, today),
+        runner,
         goal,
         plan,
-        runs: seeded.runs,
-        quests: starterQuests(a.watches),
-        friends: FRIENDS,
-        league: league(runner.name),
+        runs: [],
+        quests: withQuests().map((q) => (q.id === 'plan' && a.firstWeek.length) || (q.id === 'schedule' && a.days.length) ? { ...q, progress: q.goal } : q),
+        seenProtected: undefined,
+        lastQuest: undefined,
+        friends: [],
+        league: [],
         pausedWeeks: [],
         lastResult: undefined,
       };
@@ -279,16 +309,18 @@ function reducer(state: State, action: Action): State {
     case 'finishRun': {
       if (!state.plan) return state;
       const plan = state.plan;
-      const results = weekResults(plan, state.runs, today, state.pausedWeeks);
-      const { streak } = computeStreak(results.filter((r) => r.week.startDate <= today && addDays(r.week.startDate, 6) < today), state.runner.protectors);
-      const current = results.find((r) => r.week.startDate <= today && addDays(r.week.startDate, 6) >= today);
+      const results = weekResults(plan, state.runs, today, frozenWeeks(state, today));
+      const { streak } = computeStreak(results.filter((r) => r.week.startDate <= today && addDays(r.week.startDate, 6) < today));
+      const date = action.date && action.date <= today ? action.date : today;
+      const current = results.find((r) => r.week.startDate <= date && addDays(r.week.startDate, 6) >= date);
       const taken = new Set(state.runs.map((r) => r.plannedWorkoutId).filter(Boolean) as string[]);
-      const workout = matchRun(plan, { date: today, plannedWorkoutId: action.workoutId }, taken);
+      const workout = matchRun(plan, { date, plannedWorkoutId: action.workoutId }, taken);
       const xp = xpForRun(action.showUp ? { ...(workout ?? plan.workouts[0]), type: 'showup', xpMultiplier: undefined } : workout, action, streak, current?.xp ?? 0, current?.xpCap ?? 45);
       const run: FinishedRun = {
-        id: `run-${Date.now()}`,
+        ...action.details,
+        id: action.id ?? `run-${Date.now()}`,
         source: action.source,
-        date: today,
+        date,
         distanceKm: action.distanceKm,
         durationMin: action.durationMin,
         avgPaceSecPerKm: action.distanceKm ? Math.round((action.durationMin * 60) / action.distanceKm) : 0,
@@ -304,10 +336,9 @@ function reducer(state: State, action: Action): State {
         ...state,
         runs,
         profile: updateProfile(state.profile, runSamples(runs, plan), today),
-        runner: { ...state.runner, xp: newXp },
+        runner: recalibrateLevel({ ...state.runner, xp: newXp }, runs, today),
         plan: { ...plan, workouts: plan.workouts.map((w) => (w.id === workout?.id ? { ...w, finishedRunId: run.id, syncStatus: 'done' } : w)) },
-        quests: state.quests.map((q) => (q.id === 'week' ? { ...q, goal: weekTarget, progress: Math.min(weekTarget, weekDone) } : q)),
-        league: state.league.map((m) => (m.isMe ? { ...m, completion: Math.round((weekDone / weekTarget) * 100) } : m)),
+        quests: finishQuest(state.quests, 'run').map((q) => (q.id === 'week' && q.progress < q.goal && current?.status === 'in-progress' ? { ...q, goal: weekTarget, progress: Math.min(weekTarget, weekDone) } : q)),
         lastResult: {
           runId: run.id,
           workoutId: workout?.id,
@@ -327,38 +358,38 @@ function reducer(state: State, action: Action): State {
         ...state,
         runs,
         profile: updateProfile(state.profile, runSamples(runs, state.plan), today),
-        quests: state.quests.map((q) => (q.id === 'effort' ? { ...q, progress: q.goal } : q)),
+        quests: finishQuest(state.quests, 'effort'),
       };
     }
     case 'move':
       if (!state.plan) return state;
       return {
         ...state,
-        plan: applySync(moveWorkout(state.plan, action.id, action.date), today, state.runner.watches),
-        quests: state.quests.map((q) => (q.id === 'move' ? { ...q, progress: q.goal } : q)),
+        plan: moveWorkout(state.plan, action.id, action.date),
+        quests: finishQuest(state.quests, 'move'),
       };
     case 'swap':
       if (!state.plan) return state;
-      return { ...state, plan: applySync(swapWorkout(state.plan, action.id, action.to, state.runner), today, state.runner.watches) };
+      return { ...state, plan: swapWorkout(state.plan, action.id, action.to, state.runner) };
     case 'addRun':
       if (!state.plan) return state;
       return {
         ...state,
-        plan: applySync(addWorkout(state.plan, action.weekIndex, action.date, action.workoutType, action.range ?? defaultRange(action.workoutType, { ...state.runner, weeklyKm: state.profile?.weeklyKmBaseline || state.runner.weeklyKm }, state.goal), state.goal, action.variant), today, state.runner.watches),
-        quests: state.quests.map((q) => (q.id === 'plan' ? { ...q, progress: q.goal } : q)),
+        plan: addWorkout(state.plan, action.weekIndex, action.date, action.workoutType, action.range ?? defaultRange(action.workoutType, sizingOf(state), state.goal), state.goal, action.variant),
+        quests: finishQuest(state.quests, 'plan'),
       };
     case 'resize':
       if (!state.plan) return state;
-      return { ...state, plan: applySync(resizeWorkout(state.plan, action.id, action.range), today, state.runner.watches) };
+      return { ...state, plan: resizeWorkout(state.plan, action.id, action.range) };
     case 'removeRun':
       if (!state.plan) return state;
-      return { ...state, plan: applySync(removeWorkout(state.plan, action.id), today, state.runner.watches) };
+      return { ...state, plan: removeWorkout(state.plan, action.id) };
     case 'copyWeek':
       if (!state.plan) return state;
       return {
         ...state,
-        plan: applySync(copyWeek(state.plan, action.from, action.to, state.goal), today, state.runner.watches),
-        quests: state.quests.map((q) => (q.id === 'plan' ? { ...q, progress: q.goal } : q)),
+        plan: copyWeek(state.plan, action.from, action.to, state.goal),
+        quests: finishQuest(state.quests, 'plan'),
       };
     case 'saveCustomWorkout':
       return { ...state, customWorkouts: [...state.customWorkouts.filter((c) => c.id !== action.workout.id), action.workout] };
@@ -368,16 +399,6 @@ function reducer(state: State, action: Action): State {
       return state.prDistances.includes(action.km) ? state : { ...state, prDistances: [...state.prDistances, action.km].sort((x, y) => x - y) };
     case 'removePrDistance':
       return { ...state, prDistances: state.prDistances.filter((k) => k !== action.km) };
-    case 'toggleWatch': {
-      const has = state.runner.watches.includes(action.brand);
-      const watches = has ? state.runner.watches.filter((b) => b !== action.brand) : [...state.runner.watches, action.brand];
-      return {
-        ...state,
-        runner: { ...state.runner, watches },
-        plan: state.plan ? applySync(state.plan, today, watches) : null,
-        quests: state.quests.map((q) => (q.id === 'watch' ? { ...q, progress: watches.length ? 1 : 0 } : q)),
-      };
-    }
     case 'setReminders':
       return { ...state, runner: { ...state.runner, reminders: action.on } };
     case 'toggleInjuryPause': {
@@ -385,12 +406,68 @@ function reducer(state: State, action: Action): State {
       const idx = state.plan?.weeks.find((w) => w.startDate <= today && addDays(w.startDate, 6) >= today)?.index;
       return {
         ...state,
-        runner: { ...state.runner, injuryPaused: paused },
-        pausedWeeks: idx === undefined ? state.pausedWeeks : paused ? [...state.pausedWeeks, idx] : state.pausedWeeks.filter((i) => i !== idx),
+        runner: { ...state.runner, injuryPaused: paused, pausedSince: paused ? today : undefined },
+        pausedWeeks: idx === undefined ? state.pausedWeeks : paused ? [...state.pausedWeeks, idx] : frozenWeeks(state, today).filter((i) => i !== idx || state.runner.pausedSince !== today),
       };
     }
+    case 'updateWorkout': {
+      if (!state.plan) return state;
+      const plan = state.plan;
+      const patch = action.patch;
+      return {
+        ...state,
+        plan: { ...plan, workouts: plan.workouts.map((w) => (w.id === action.id ? { ...w, ...patch } : w)).sort((x, y) => x.date.localeCompare(y.date)) },
+        quests: finishQuest(state.quests, 'customize'),
+      };
+    }
+    case 'startChallenge': {
+      if (!state.plan) return state;
+      const goal: Goal = { ...state.goal, race: action.race };
+      return { ...state, goal, plan: reframe(state.plan, state.runner, goal, today), quests: finishQuest(state.quests, 'challenge') };
+    }
+    case 'endChallenge': {
+      if (!state.plan) return state;
+      const goal: Goal = { ...state.goal, race: undefined };
+      return { ...state, goal, plan: reframe(state.plan, state.runner, goal, today) };
+    }
+    case 'openStage':
+      return { ...state, runner: { ...state.runner, openedStage: Math.max(state.runner.openedStage ?? 0, action.stage) } };
+    case 'completeQuest':
+      return state.quests.some((q) => q.id === action.id && q.progress < q.goal) ? { ...state, quests: finishQuest(state.quests, action.id) } : state;
     case 'questTick':
       return { ...state, quests: state.quests.map((q) => (q.id === action.id ? { ...q, progress: Math.min(q.goal, q.progress + 1) } : q)) };
+    case 'claimQuest': {
+      const quest = state.quests.find((q) => q.id === action.id);
+      if (!quest || quest.claimed || quest.progress < quest.goal) return state;
+      const xp = state.runner.xp + quest.xp;
+      return {
+        ...state,
+        runner: { ...state.runner, xp },
+        quests: state.quests.map((q) => (q.id === quest.id ? { ...q, claimed: true } : q)),
+        lastQuest: { id: quest.id, xp: quest.xp, levelBefore: levelFor(state.runner.xp).level, levelAfter: levelFor(xp).level },
+      };
+    }
+    case 'setSchedule': {
+      const days = [...action.days].sort((x, y) => x - y);
+      const firstTime = state.goal.habit.days.length === 0;
+      const runsPerWeek = days.length || state.goal.habit.runsPerWeek;
+      return {
+        ...state,
+        goal: { ...state.goal, habit: { ...state.goal.habit, days, times: action.times, runsPerWeek } },
+        // Future weeks follow the new count. The current one only when no days were set before.
+        plan: state.plan && {
+          ...state.plan,
+          weeks: state.plan.weeks.map((w) =>
+            w.startDate > today || (firstTime && addDays(w.startDate, 6) >= today)
+              ? { ...w, targetRuns: w.isRecovery || w.phase === 'taper' ? Math.max(1, runsPerWeek - 1) : runsPerWeek }
+              : w,
+          ),
+        },
+        quests: finishQuest(state.quests, 'schedule'),
+      };
+    }
+    case 'seeProtector':
+      return { ...state, seenProtected: action.week };
   }
 }
 
@@ -430,6 +507,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const wasOnboarded = useRef(false);
 
   const dispatch = useCallback((action: Action) => {
+    if (action.type === 'reset') {
+      clearRun();
+      clearRoutes().catch(() => {});
+    }
     revision.current += 1;
     changedAt.current = new Date().toISOString();
     apply(action);
@@ -466,7 +547,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         const restore = (cloud: CloudState): State => {
           const base = signedIn ? initialState : stateRef.current;
-          return { ...base, ...cloud, onboarded: true, friends: FRIENDS, league: league(cloud.runner.name) };
+          return { ...base, ...cloud, onboarded: true };
         };
         const cloud = await loadCloud<State>(restore, signedIn ?? undefined);
         if (cancelled) return;
@@ -495,7 +576,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const retry = () => setAttempt((n) => n + 1);
     const foreground = AppState.addEventListener('change', (s) => {
-      if (s === 'active') retry();
+      if (s !== 'active') return;
+      apply({ type: 'refresh' });
+      retry();
     });
     const web = Platform.OS === 'web' ? window : null;
     web?.addEventListener('online', retry);
@@ -521,6 +604,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAttempt((n) => n + 1);
       }
       if (event === 'SIGNED_OUT') {
+        clearRun();
         switchReviewOwner(owner.current, null).catch(() => {});
         owner.current = null;
         switchingTo.current = null;
@@ -583,21 +667,24 @@ export function useDerived() {
   return useMemo(() => {
     const today = todayISO();
     const plan = state.plan;
-    const results = plan ? weekResults(plan, state.runs, today, state.pausedWeeks) : [];
+    const results = plan ? weekResults(plan, state.runs, today, frozenWeeks(state, today)) : [];
     const past = results.filter((r) => addDays(r.week.startDate, 6) < today);
-    const streakInfo = computeStreak(past, protectorsEarned(past.filter((r) => r.status === 'kept').length));
+    const streakInfo = computeStreak(past);
     const current = results.find((r) => r.week.startDate <= today && addDays(r.week.startDate, 6) >= today);
     const streak = streakInfo.streak + (current?.status === 'kept' ? 1 : 0);
     const keptTotal = streakInfo.keptTotal + (current?.status === 'kept' ? 1 : 0);
     const level = levelFor(state.runner.xp);
-    const stage = state.runner.mode === 'beginner' ? unlockedStage(level.level, keptTotal) : 5;
+    const beginnerPath = onPath(state.runner);
+    const compass = compassStage({ runner: state.runner, level: level.level, keptWeeks: keptTotal, runs: state.runs, plan: state.plan, today });
+    const { stage } = compass;
     const todayWorkouts = plan?.workouts.filter((w) => w.date === today) ?? [];
     const nextWorkout = plan?.workouts.find((w) => w.date > today && !w.finishedRunId);
     const protectors = streakInfo.protectorsLeft;
     // Absolute beginners don't build a plan until they unlock it: a weekly run count is enough.
-    const canBuild = state.runner.mode !== 'beginner' || stage >= 1;
+    const canBuild = !beginnerPath || stage >= 1;
+    const lastProtected = streakInfo.results.filter((r) => r.status === 'protected').at(-1)?.week.startDate;
     // Run sizes follow the recalibrated weekly distance once there's history.
-    const sizing = { ...state.runner, weeklyKm: state.profile?.weeklyKmBaseline || state.runner.weeklyKm };
+    const sizing = sizingOf(state);
     return {
       today,
       sizing,
@@ -609,6 +696,10 @@ export function useDerived() {
       keptTotal,
       level,
       stage,
+      compass,
+      beginnerPath,
+      /** Start date of a week a protector just saved and whose animation hasn't been shown. */
+      protectorUsed: lastProtected && lastProtected > (state.seenProtected ?? '') ? lastProtected : undefined,
       protectors,
       todayWorkouts,
       nextWorkout,

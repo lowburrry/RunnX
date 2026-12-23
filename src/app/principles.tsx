@@ -1,6 +1,6 @@
 /**
- * The codebook: all 40 running rules, grouped by area, each with its tier,
- * evidence and why it exists. This is the teaching side of the plan builder.
+ * Training principles: the running rules behind the plan builder, grouped by
+ * area, each with how firm it is, how sure we are and why it exists.
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -11,13 +11,15 @@ import { AREAS, RULES, type Area, type Tier } from '@/domain/guardrails';
 import { CloseButton } from '@/ui/chrome';
 import { Card, Chip, Icon, Pill, Rise, Txt } from '@/ui/kit';
 import { C, F, S } from '@/ui/theme';
-import { SEV } from '@/ui/weekBuilder';
+import { TIER_STYLE as SEV } from '@/ui/ruleInfo';
 
 const TIER_NOTE: Record<Tier, string> = {
-  absolute: "Can't be broken. RunnX won't save a week that breaks one, and offers fixes.",
-  guideline: 'Shows a warning with the reason. You may keep your choice.',
-  tip: 'A short lesson at the moment it matters.',
+  absolute: 'The few that protect you from getting hurt. If a week breaks one, RunnX shows why and offers a fix.',
+  guideline: 'Good advice with the reason behind it. You decide.',
+  tip: 'A short lesson when it’s useful.',
 };
+
+const COUNT_LABEL: Record<Tier, string> = { absolute: 'always apply', guideline: 'guidelines', tip: 'tips' };
 
 export default function Principles() {
   const [tier, setTier] = useState<Tier | 'all'>('all');
@@ -28,10 +30,10 @@ export default function Principles() {
       <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, paddingBottom: 80 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
           <CloseButton icon="arrow-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/plan'))} />
-          <Txt v="h1">The codebook</Txt>
+          <Txt v="h1">Training principles</Txt>
         </View>
         <Txt v="body" color={C.inkSoft} style={{ marginTop: S.sm }}>
-          {RULES.length} running rules in seven areas shape the plan you build. Each says how strong the evidence behind it is.
+          You build your own plan. These are the ideas RunnX checks it against, why each one matters, and how sure we are.
         </Txt>
 
         <View style={{ gap: S.sm, marginTop: S.lg }}>
@@ -41,7 +43,7 @@ export default function Principles() {
                 <Icon name={SEV[t].icon} size={18} color={SEV[t].color} />
               </View>
               <Txt v="small" color={C.inkSoft} style={{ flex: 1 }}>
-                <Txt v="small" color={SEV[t].color} style={{ fontFamily: F.black }}>{count(t)} {SEV[t].label.toLowerCase()}s. </Txt>
+                <Txt v="small" color={SEV[t].color} style={{ fontFamily: F.black }}>{count(t)} {COUNT_LABEL[t]}. </Txt>
                 {TIER_NOTE[t]}
               </Txt>
             </View>
@@ -60,7 +62,7 @@ export default function Principles() {
           if (inArea.length === 0) return null;
           return (
             <View key={area} style={{ marginTop: S.xl }}>
-              <Txt v="label" color={C.muted}>{area}. {AREAS[area]}</Txt>
+              <Txt v="label" color={C.muted}>{AREAS[area]}</Txt>
               <View style={{ gap: S.md, marginTop: S.sm }}>
                 {inArea.map((r, i) => {
                   const s = SEV[r.tier];
@@ -69,7 +71,7 @@ export default function Principles() {
                       <Card border={r.tier === 'absolute' ? s.border : C.line}>
                         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: S.md }}>
                           <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: s.bg, alignItems: 'center', justifyContent: 'center' }}>
-                            <Txt v="h3" color={s.color} style={{ fontFamily: F.black }}>{r.id}</Txt>
+                            <Icon name="shield-checkmark" size={20} color={s.color} />
                           </View>
                           <View style={{ flex: 1 }}>
                             <Txt v="h3" style={{ fontSize: 15 }}>{r.title}</Txt>
@@ -81,9 +83,10 @@ export default function Principles() {
                           </View>
                         </View>
                         <Txt v="small" color={C.inkSoft} style={{ marginTop: S.md }}>{r.why}</Txt>
+                        {r.how && <Txt v="small" color={C.inkSoft} style={{ marginTop: 6 }}><Txt v="small" style={{ fontFamily: F.heavy }}>How: </Txt>{r.how}</Txt>}
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md, marginTop: 6 }}>
                           {r.source && <Txt v="tiny" color={C.muted}>Source: {r.source}</Txt>}
-                          <Txt v="tiny" color={C.muted}>{r.check ? 'Checked live in your week' : r.appliedBy ? `Applied by: ${r.appliedBy}` : 'Taught as a lesson'}</Txt>
+                          <Txt v="tiny" color={C.muted}>{r.check ? 'Checked live in your week' : r.appliedBy ? `Where: ${r.appliedBy}` : 'A lesson to keep in mind'}</Txt>
                         </View>
                       </Card>
                     </Rise>
