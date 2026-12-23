@@ -96,10 +96,10 @@ function TrendTile({ id, picture, onPress }: { id: TrendId; picture: Picture; on
   const h = on ? headline(id, picture) : null;
   return (
     <Card onPress={onPress} style={{ padding: S.md, gap: 6, height: on ? 184 : 140 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <Icon name={t.icon} size={16} color={t.color} />
         <Txt v="h3" style={{ fontSize: 14, lineHeight: 18, flex: 1 }} numberOfLines={1}>{t.title}</Txt>
-        <Icon name="chevron-forward" size={14} color={C.lineDark} />
+        <Icon name="chevron-forward" size={12} color={C.lineDark} />
       </View>
       {h ? (
         <>
