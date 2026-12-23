@@ -461,7 +461,7 @@ function FinishSheet({ run, now, onClose, onSave, onDiscard }: { run: LiveRun; n
           </View>
         )}
         {ask && (
-          <ScrollView style={{ maxHeight: height * 0.45 }} contentContainerStyle={{ gap: S.lg }}>
+          <ScrollView style={{ maxHeight: Math.max(150, height - (noDistance && !short ? 560 : 460)) }} contentContainerStyle={{ gap: S.lg }}>
             <WhichRun open={open} answer={answer} onChange={setAnswer} askKind={canBuild} />
             {answer?.kind === 'unsure' && <EffortChips value={effort} onChange={setEffort} />}
           </ScrollView>

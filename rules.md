@@ -45,8 +45,12 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 1. Streaks are weekly: hit your week's run target to keep the streak. Taper and recovery weeks never break it.
 2. Protectors save a streak: every 4 kept weeks earns one, 2 at most in stock.
 3. **Levels are a flex**, based on XP. XP has a weekly cap, so running more than planned earns nothing extra. Stopping short of the planned run earns a matching share.
-4. **No currency for now.**
-5. **The companion (mascot) is parked for later.**
+4. **A planned workout is completed on its own day.** Logging later is fine if the run happened on that day. Any other day, the workout can be moved. With two workouts on a day, the runner chooses.
+5. **A run outside the plan is its own run.** It shows on its own day, counts for the week and never ticks off a planned workout. It earns half an easy run's base XP, within the weekly cap. In a week with nothing planned, runs earn as usual.
+6. **Hard days need an easy day between them.** After any hard run, planned or not, RunnX strongly discourages a hard workout the next day: at completion, on Today and before starting. The runner can move it, make it easy or do it anyway. The second hard day is saved and counts, but earns no XP, whichever order the two are logged in. A planned race or time trial keeps its XP, and beginners on a weekly run count are exempt.
+7. Runs outside the plan are asked what kind they were. Hard means hills, tempo, threshold, intervals, VO2max, race pace or a race. When the runner isn't sure, a rating of Hard or All out counts as hard.
+8. **No currency for now.**
+9. **The companion (mascot) is parked for later.**
 
 ## Watches and logging
 
@@ -139,3 +143,6 @@ Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large stu
 | 2026-12-23 | Added ideas leave the row, and ideas can be dismissed for the week they were suggested in. |
 | 2026-12-23 | Fourth draft: testers found the look slightly childish, but after a team review the original design and colours stay. Only the font (Inter) and slightly sharper corners change. |
 | 2026-12-23 | A separate demo version opens every feature, including social, with made-up people and runs. The normal app still starts empty. |
+| 2026-12-23 | Workouts are only completed on the day they are planned. Other runs are saved as extra runs with their own kind and earn half an easy run's XP. Runs already matched to another day stay as they are. |
+| 2026-12-23 | A hard run the day after a hard run earns no XP, and RunnX asks runners to move or ease a hard workout planned right after one. |
+| 2026-12-23 | When a week has no day left to move a workout to, the move sheet also offers next week. |

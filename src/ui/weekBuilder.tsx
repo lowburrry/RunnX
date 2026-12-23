@@ -13,7 +13,7 @@ import { DAY_LONG, DAY_SHORT, addDays, weekday } from '@/domain/dates';
 import { checkWeek, safeRange, typesFor, weekStatus, type CheckInput, type Finding, type Fix, type Tier } from '@/domain/guardrails';
 import { timeFor } from '@/domain/habitEngine';
 import { defaultRange, type Sizing, type VariantPick } from '@/domain/planEngine';
-import type { Goal, PlannedWorkout, Range, TimeSlot, WorkoutType } from '@/domain/types';
+import type { FinishedRun, Goal, PlannedWorkout, Range, TimeSlot, WorkoutType } from '@/domain/types';
 import { LOAD_LABELS, variantsFor } from '@/domain/workoutLibrary';
 import { isRangeRun, judgeOnDay, longestAllowed, ofOwn, ofVariant, pickOf, rootId, standardSession, type Session } from '@/domain/workoutTweaks';
 
@@ -149,6 +149,7 @@ export function WeekBuilder(p: WeekBuilderProps) {
         {DAY_SHORT.map((day, i) => {
           const date = addDays(week.startDate, i);
           const ws = workouts.filter((w) => w.date === date);
+          const extra = (p.input.runs ?? []).filter((r) => r.date === date && !plan.workouts.some((w) => w.finishedRunId === r.id));
           const past = date < p.today;
           const preferred = p.preferredDays?.includes(i);
           return (
@@ -162,6 +163,7 @@ export function WeekBuilder(p: WeekBuilderProps) {
                   {ws.map((w) => (
                     <BuiltRun key={w.id} w={w} past={past} flagged={findings.some((f) => f.workoutId === w.id)} openable={p.openable} fixed={w.type === 'timetrial' && w.date === p.input.goal.race?.date} onRemove={p.onRemove} onMove={p.onMove} />
                   ))}
+                  {extra.map((r) => <ExtraRun key={r.id} run={r} openable={p.openable} />)}
                   {!past && ws.length === 0 && (
                     <Pressable onPress={() => { tap(); setAdding(date); }}>
                       {({ pressed }) => (
@@ -172,7 +174,7 @@ export function WeekBuilder(p: WeekBuilderProps) {
                       )}
                     </Pressable>
                   )}
-                  {past && ws.length === 0 && (
+                  {past && ws.length === 0 && extra.length === 0 && (
                     <View accessibilityState={{ disabled: true }} style={{ height: 44, borderRadius: R.md, backgroundColor: weekOver ? 'transparent' : C.line, opacity: weekOver ? 1 : 0.6, flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingHorizontal: S.md }}>
                       {!weekOver && <Icon name="lock-closed" size={15} color={C.inkSoft} />}
                       <Txt v="small" color={weekOver ? REST_COLOR : C.inkSoft}>{weekOver ? 'Rest' : 'Already past'}</Txt>
@@ -189,6 +191,20 @@ export function WeekBuilder(p: WeekBuilderProps) {
 
       <AddSheet key={adding ?? 'closed'} {...p} date={adding} onClose={() => setAdding(null)} />
     </View>
+  );
+}
+
+/** A run outside the plan, on the day it was run. */
+function ExtraRun({ run, openable }: { run: FinishedRun; openable?: boolean }) {
+  return (
+    <Card onPress={openable ? () => router.push(`/run/${run.id}`) : undefined} color={C.successTint} border="#BBF0CF" style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: 10, paddingHorizontal: S.md }}>
+      <TypeBadge type={run.isRace ? 'timetrial' : run.kind ?? 'easy'} size={34} />
+      <View style={{ flex: 1 }}>
+        <Txt v="h3" style={{ fontSize: 15 }}>{run.isRace ? 'Race' : run.kind ? CATALOG[run.kind].label : 'Run'}</Txt>
+        <Txt v="tiny" color={C.muted}>{run.distanceKm ? `${run.distanceKm} km` : `${Math.round(run.durationMin)} min`} · extra run</Txt>
+      </View>
+      <Icon name="checkmark-circle" size={24} color={C.success} />
+    </Card>
   );
 }
 
