@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AREAS, RULES, type Area, type Tier } from '@/domain/guardrails';
 import { CloseButton } from '@/ui/chrome';
 import { Card, Chip, Icon, Pill, Rise, Txt } from '@/ui/kit';
-import { C, F, S } from '@/ui/theme';
+import { C, F, R, S } from '@/ui/theme';
 import { TIER_STYLE as SEV } from '@/ui/ruleInfo';
 
 const TIER_NOTE: Record<Tier, string> = {
@@ -70,20 +70,20 @@ export default function Principles() {
                     <Rise key={r.id} delay={i * 40}>
                       <Card border={r.tier === 'absolute' ? s.border : C.line}>
                         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: S.md }}>
-                          <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: s.bg, alignItems: 'center', justifyContent: 'center' }}>
+                          <View style={{ width: 40, height: 40, borderRadius: R.chip, backgroundColor: s.bg, alignItems: 'center', justifyContent: 'center' }}>
                             <Icon name="shield-checkmark" size={20} color={s.color} />
                           </View>
                           <View style={{ flex: 1 }}>
                             <Txt v="h3" style={{ fontSize: 15 }}>{r.title}</Txt>
                             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                               <Pill text={s.label} color={s.color} tint={s.bg} />
-                              <Pill text={`Evidence: ${r.evidence}`} color={C.inkSoft} tint={C.bg} />
-                              {r.beginnerSafe && <Pill text="From run one" color={C.info} tint={C.infoTint} />}
+                              <Pill text={`Evidence: ${r.evidence}`} color={C.inkSoft} tint={C.line} />
+                              {r.beginnerSafe && <Pill text="From run one" color={C.xp} tint={C.xpTint} />}
                             </View>
                           </View>
                         </View>
                         <Txt v="small" color={C.inkSoft} style={{ marginTop: S.md }}>{r.why}</Txt>
-                        {r.how && <Txt v="small" color={C.inkSoft} style={{ marginTop: 6 }}><Txt v="small" style={{ fontFamily: F.bold }}>How: </Txt>{r.how}</Txt>}
+                        {r.how && <Txt v="small" color={C.inkSoft} style={{ marginTop: 6 }}><Txt v="small" style={{ fontFamily: F.heavy }}>How: </Txt>{r.how}</Txt>}
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md, marginTop: 6 }}>
                           {r.source && <Txt v="tiny" color={C.muted}>Source: {r.source}</Txt>}
                           <Txt v="tiny" color={C.muted}>{r.check ? 'Checked live in your week' : r.appliedBy ? `Where: ${r.appliedBy}` : 'A lesson to keep in mind'}</Txt>

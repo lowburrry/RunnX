@@ -17,7 +17,7 @@ function QR({ text }: { text: string }) {
     const qr = encode(text, { ecc: 'M' });
     return { size: qr.size + 8, path: qr.data.flatMap((row, y) => row.flatMap((on, x) => on ? [`M${x + 4},${y + 4}h1v1h-1z`] : [])).join('') };
   }, [text]);
-  return <Svg accessibilityLabel="Invite QR code" width={200} height={200} viewBox={`0 0 ${size} ${size}`} style={{ backgroundColor: '#fff' }}><Path d={path} fill={C.ink} /></Svg>;
+  return <Svg accessibilityLabel="Invite QR code" width={200} height={200} viewBox={`0 0 ${size} ${size}`} style={{ backgroundColor: '#fff' }}><Path d={path} fill="#1F2937" /></Svg>;
 }
 
 export default function FriendsInvite() {
@@ -47,7 +47,7 @@ export default function FriendsInvite() {
           <ErrorText>{error ?? loadError}</ErrorText>
           {!!url && (
             <>
-              <Button title="Share invite link" icon="share-social" disabled={busy} onPress={() => run(async () => {
+              <Button title="Share invite link" icon="share-social" color={C.xp} disabled={busy} onPress={() => run(async () => {
                 const status = await shareText(`Join me on RunnX: ${url}`);
                 if (status === 'copied') setNote('Invite copied');
               })} />

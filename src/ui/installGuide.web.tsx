@@ -140,9 +140,9 @@ export function InstallGuide({ onBrand = false }: { onBrand?: boolean }) {
           alignItems: 'center',
           gap: S.md,
           borderRadius: R.md,
-          borderWidth: 1,
-          borderColor: onBrand ? '#FFE6DB' : C.line,
-          backgroundColor: onBrand ? C.brandTint : '#fff',
+          borderWidth: 2,
+          borderColor: onBrand ? '#FFE3D6' : C.line,
+          backgroundColor: onBrand ? '#FFF5F0' : '#fff',
           opacity: pressed ? 0.8 : 1,
         })}>
         <InstallIcon onBrand={onBrand} />

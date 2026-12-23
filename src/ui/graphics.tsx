@@ -20,7 +20,7 @@ import { CATALOG, expandSteps, stepSeconds } from '@/domain/catalog';
 import type { PlannedWorkout } from '@/domain/types';
 
 import { Icon, Txt } from './kit';
-import { C, shade, TABULAR } from './theme';
+import { C, F, TABULAR, shade } from './theme';
 
 /** How long one loop of the flame clock takes. Every wave below runs a whole number of times per loop, so it never jumps. */
 const FLAME_LOOP = 8000;
@@ -91,7 +91,7 @@ function ScreenFlame({ size, animate }: { size: number; animate: boolean }) {
   return <LiveFlame size={size} animate={animate && focused} />;
 }
 
-const TWO_STOPS = { outer: ['#FFB800', '#FF4B00'], inner: ['#FFF3B0', '#FFC800'], outerOff: [C.line, '#A39B91'], innerOff: ['#FBFAF8', C.lineDark] };
+const TWO_STOPS = { outer: ['#FFB800', '#FF4B00'], inner: ['#FFF3B0', '#FFC800'], outerOff: ['#E5E7EB', '#9CA3AF'], innerOff: ['#F9FAFB', '#D1D5DB'] };
 
 function SmallFlame({ size, lit, animate }: { size: number; lit: boolean; animate: boolean }) {
   const clock = useFlameClock(animate);
@@ -214,8 +214,8 @@ export function LiveFlame({ size, animate = true, glow = 0.42 }: { size: number;
 export function Shield({ size = 24, filled = true }: { size?: number; filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 64 64">
-      <Path d="M32 4L54 12V30C54 45 44 56 32 60C20 56 10 45 10 30V12L32 4Z" fill={filled ? C.protector : C.line} />
-      <Path d="M32 4L54 12V30C54 45 44 56 32 60V4Z" fill={filled ? shade(C.protector, 0.15) : C.lineDark} />
+      <Path d="M32 4L54 12V30C54 45 44 56 32 60C20 56 10 45 10 30V12L32 4Z" fill={filled ? C.shield : '#E5E7EB'} />
+      <Path d="M32 4L54 12V30C54 45 44 56 32 60V4Z" fill={filled ? shade(C.shield, 0.15) : '#D1D5DB'} />
       <Path d="M23 32L29.5 38.5L42 25" stroke="#fff" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={filled ? 1 : 0.6} />
     </Svg>
   );
@@ -257,7 +257,7 @@ export function WorkoutChart({ workout, height = 54, activeIndex, dark }: { work
         const done = activeIndex !== undefined && i < activeIndex;
         const active = activeIndex === i;
         const quiet = st.kind !== 'run' && workout.steps.length > 1;
-        const base = quiet ? (dark ? '#6B635B' : C.lineDark) : color;
+        const base = quiet ? (dark ? '#4B4870' : '#CBD5E1') : color;
         return (
           <View
             key={i}
@@ -265,7 +265,7 @@ export function WorkoutChart({ workout, height = 54, activeIndex, dark }: { work
               flex: stepSeconds(st) / total,
               minWidth: 3,
               height: h,
-              borderRadius: 3,
+              borderRadius: 4,
               backgroundColor: active ? '#fff' : base,
               opacity: activeIndex === undefined || active ? 1 : done ? 0.35 : 0.75,
             }}
@@ -276,7 +276,7 @@ export function WorkoutChart({ workout, height = 54, activeIndex, dark }: { work
   );
 }
 
-const CONFETTI_COLORS = ['#FF6B2C', C.star, '#22C55E', C.protector, C.level, '#FF4B91'];
+const CONFETTI_COLORS = ['#FF6B2C', '#FFC800', '#22C55E', '#1CB0F6', '#6C5CE7', '#FF4B91'];
 
 /** A stable pseudo-random number in [0, 1) for particle i. */
 export function seedOf(i: number, n: number) {
@@ -321,7 +321,7 @@ export function PopBadge({ icon, color, size = 96, delay = 0 }: { icon: string; 
   }, [delay, s]);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }, { rotate: `${(1 - s.value) * -30}deg` }] }));
   return (
-    <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }, anim]}>
+    <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 6, borderBottomColor: shade(color, 0.2) }, anim]}>
       <Icon name={icon} size={size * 0.5} color="#fff" />
     </Animated.View>
   );
@@ -331,7 +331,7 @@ export function PopBadge({ icon, color, size = 96, delay = 0 }: { icon: string; 
 export function TypeBadge({ type, size = 44 }: { type: PlannedWorkout['type']; size?: number }) {
   const m = CATALOG[type];
   return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.24, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size * 0.32, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: shade(m.color, 0.2) }}>
       <Icon name={m.icon} size={size * 0.5} color="#fff" />
     </View>
   );
@@ -340,7 +340,7 @@ export function TypeBadge({ type, size = 44 }: { type: PlannedWorkout['type']; s
 export function Stat({ value, label, color = C.ink }: { value: string; label: string; color?: string }) {
   return (
     <View style={{ alignItems: 'center', flex: 1 }}>
-      <Txt v="h2" color={color} style={TABULAR}>{value}</Txt>
+      <Txt v="h2" color={color} style={{ ...TABULAR, fontFamily: F.black }}>{value}</Txt>
       <Txt v="tiny" color={C.muted}>{label}</Txt>
     </View>
   );

@@ -13,7 +13,7 @@ import { PageHeader, Screen, Sheet } from '@/ui/chrome';
 import { COMPASS, CompassInfo, FastTrackCard, StageGate, waitText } from '@/ui/compass';
 import { PopBadge, Ring } from '@/ui/graphics';
 import { Card, Icon, Pill, ProgressBar, Rise, SectionTitle, Txt, tap } from '@/ui/kit';
-import { C, F, R, S } from '@/ui/theme';
+import { C, F, R, S, shade } from '@/ui/theme';
 
 export default function Level() {
   const { state } = useStore();
@@ -27,10 +27,10 @@ export default function Level() {
     <Screen>
       <PageHeader title="Your level" />
       <Rise>
-        <Card color={C.xpTint} border={C.levelLine} style={{ alignItems: 'center', paddingVertical: S.xl }}>
-          <Ring size={168} stroke={16} value={into / span} color={C.level} track={C.levelLine}>
-            <Txt v="label" color={C.level}>Level</Txt>
-            <Txt v="display" color={C.level} style={{ fontSize: 60, lineHeight: 64 }}>{level}</Txt>
+        <Card color={C.xpTint} border="#D6D0FF" style={{ alignItems: 'center', paddingVertical: S.xl }}>
+          <Ring size={168} stroke={16} value={into / span} color={C.xp} track="#D6D0FF">
+            <Txt v="label" color={C.xp}>Level</Txt>
+            <Txt v="display" color={C.xp} style={{ fontSize: 60, lineHeight: 64 }}>{level}</Txt>
           </Ring>
           <Txt v="h2" center style={{ marginTop: S.lg }}>{span - into} XP to level {level + 1}</Txt>
           <Txt v="small" color={C.inkSoft} center>{state.runner.xp} XP so far</Txt>
@@ -44,7 +44,7 @@ export default function Level() {
               <Txt v="h3">This week</Txt>
               <Txt v="h3" color={C.xp}>{d.current.xp} of {cap} XP</Txt>
             </View>
-            <ProgressBar value={d.current.xp / Math.max(1, cap)} color={C.level} />
+            <ProgressBar value={d.current.xp / Math.max(1, cap)} color={C.xp} />
             <Txt v="small" color={C.inkSoft}>This week’s runs fill the bar. Running extra adds nothing, so rest easy. Quests are on top.</Txt>
             {bonus > 1 && <Pill icon="flame" text={`×${bonus.toFixed(1)} streak bonus`} color={C.flameDeep} tint={C.brandTint} />}
           </Card>
@@ -60,9 +60,9 @@ export default function Level() {
         </>
       ) : (
         <Rise delay={140} style={{ marginTop: S.md }}>
-          <Card style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
+          <Card color={C.successTint} border="#BBF0CF" style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
             <Icon name="lock-open" size={26} color={C.successDark} />
-            <Txt v="small" style={{ flex: 1 }}>Every workout is open to you. Your level is pure bragging rights.</Txt>
+            <Txt v="small" color={C.successDark} style={{ flex: 1, fontFamily: F.bold }}>Every workout is open to you. Your level is pure bragging rights.</Txt>
           </Card>
         </Rise>
       )}
@@ -92,7 +92,7 @@ function UnlockPath({ stage, recommended, kept }: { stage: number; recommended: 
                   <Txt v="tiny" center color={C.successDark}>{Math.min(kept, s.keptWeeks)} of {s.keptWeeks} weeks kept</Txt>
                 </View>
               )}
-              {!open && <Txt v="tiny" center color={COMPASS.color} style={{ marginTop: 4, fontSize: 12, fontFamily: F.bold }}>Why wait?</Txt>}
+              {!open && <Txt v="tiny" center color={COMPASS.color} style={{ marginTop: 4, fontSize: 12, fontFamily: F.heavy }}>Why wait?</Txt>}
             </Pressable>
           </Rise>
         );
@@ -118,9 +118,9 @@ function PathNode({ icon, open, pulse }: { icon: string; open: boolean; pulse: b
     s.value = pulse ? withRepeat(withSequence(withTiming(1.08, { duration: 700 }), withTiming(1, { duration: 700 })), -1) : withTiming(1);
   }, [pulse, s]);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
-  const color = open ? C.success : pulse ? C.successLine : C.line;
+  const color = open ? C.success : pulse ? '#BBF0CF' : C.line;
   return (
-    <Animated.View style={[{ width: 66, height: 66, borderRadius: R.pill, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }, anim]}>
+    <Animated.View style={[{ width: 72, height: 66, borderRadius: R.pill, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 7, borderBottomColor: shade(color, 0.2) }, anim]}>
       <Icon name={icon} size={30} color={open ? '#fff' : pulse ? C.successDark : C.muted} />
     </Animated.View>
   );

@@ -26,9 +26,9 @@ import { useStore } from '@/state/store';
 
 import { LiveFlame, Shield, seedOf } from './graphics';
 import { Button, Icon, Txt, tap } from './kit';
-import { C, F, S, shade } from './theme';
+import { C, F, R, S, shade } from './theme';
 
-const GOLD = C.star;
+const GOLD = '#FFC800';
 
 export interface QuestCelebrationProps {
   title: string;
@@ -115,7 +115,7 @@ export function useCue(t: Clock, at: number, set: (on: boolean) => void) {
 }
 
 /** Screen for one scene: a tap anywhere fast-forwards it, then the button moves on. */
-export function Scene({ timeline, children, button, color, onNext, bg = '#fff', backdrop }: { timeline: Timeline; children: ReactNode; button: string; color?: string; onNext: () => void; bg?: string; backdrop?: ReactNode }) {
+export function Scene({ timeline, children, button, color = C.success, onNext, bg = '#fff', backdrop }: { timeline: Timeline; children: ReactNode; button: string; color?: string; onNext: () => void; bg?: string; backdrop?: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { t, duration, done, skip } = timeline;
   const foot = useAnimatedStyle(() => {
@@ -200,7 +200,7 @@ export function Medal({ t, icon, color, size = 116 }: { t: Clock; icon: string; 
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <ShockRing t={t} at={190} size={size * 2.1} color={color} />
       <SparkBurst t={t} at={200} count={12} radius={size * 1.15} colors={[color, GOLD, C.flame]} />
-      <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }, disc]}>
+      <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 6, borderBottomColor: shade(color, 0.2) }, disc]}>
         <Animated.View style={glyph}>
           <Icon name={icon} size={size * 0.52} color="#fff" />
         </Animated.View>
@@ -255,7 +255,7 @@ function Orb({ i, t, release, width, start, end, barX, barW, fillFrom, fillTo }:
   });
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0 }, anim]}>
-      <Icon name="star" size={size} color={i % 3 === 0 ? C.level : GOLD} />
+      <Icon name="star" size={size} color={i % 3 === 0 ? C.xp : GOLD} />
     </Animated.View>
   );
 }
@@ -296,12 +296,12 @@ export function XpBurst({ t, at, xp, total }: { t: Clock; at: number; xp: number
   return (
     <View style={{ width, height: BURST_H }}>
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: NUM_Y * 2, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 8 }, number]}>
-        <ClockCount t={t} to={xp} from={at + 60} until={release - 60} prefix="+" style={{ fontFamily: F.black, fontSize: 64, lineHeight: 84, color: C.level, fontVariant: ['tabular-nums'] }} />
-        <Txt v="h1" color={C.level}>XP</Txt>
+        <ClockCount t={t} to={xp} from={at + 60} until={release - 60} prefix="+" style={{ fontFamily: F.black, fontSize: 64, lineHeight: 84, color: C.xp, fontVariant: ['tabular-nums'] }} />
+        <Txt v="h1" color={C.xp}>XP</Txt>
       </Animated.View>
 
       <Animated.View style={[{ position: 'absolute', left: barX, top: BAR_Y, width: barW, height: BAR_H, borderRadius: BAR_H / 2, backgroundColor: C.line, overflow: 'hidden' }, bar]}>
-        <Animated.View style={[{ width: barW, height: BAR_H, borderRadius: BAR_H / 2, backgroundColor: C.level }, fill]}>
+        <Animated.View style={[{ width: barW, height: BAR_H, borderRadius: BAR_H / 2, backgroundColor: C.xp }, fill]}>
           <View style={{ position: 'absolute', top: 5, left: 12, right: 12, height: 5, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.35)' }} />
           <Animated.View style={[{ position: 'absolute', right: 0, width: 30, height: BAR_H, borderRadius: BAR_H / 2, backgroundColor: '#C9C1FF' }, shine]} />
         </Animated.View>
@@ -320,7 +320,7 @@ export function XpBurst({ t, at, xp, total }: { t: Clock; at: number; xp: number
       </Animated.View>
 
       <Appear t={t} at={xp > 0 ? fillTo : at + 400} style={{ position: 'absolute', left: 0, right: 0, top: BAR_Y + BAR_H + 20 }}>
-        <Txt v="h3" center color={levelled ? C.level : C.inkSoft}>{levelled ? `You reached level ${after.level}!` : `${after.span - after.into} XP to level ${after.level + 1}`}</Txt>
+        <Txt v="h3" center color={levelled ? C.xp : C.inkSoft}>{levelled ? `You reached level ${after.level}!` : `${after.span - after.into} XP to level ${after.level + 1}`}</Txt>
       </Appear>
 
       {Array.from({ length: orbs }, (_, i) => (
@@ -331,7 +331,7 @@ export function XpBurst({ t, at, xp, total }: { t: Clock; at: number; xp: number
 }
 
 function LevelChip({ level, on, gold }: { level: number; on?: boolean; gold?: boolean }) {
-  const color = gold ? GOLD : on ? C.level : '#fff';
+  const color = gold ? GOLD : on ? C.xp : '#fff';
   return (
     <View style={{ width: CHIP, height: CHIP, borderRadius: CHIP / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: color, borderWidth: 3, borderColor: on ? '#fff' : C.line }}>
       <Txt v="h3" color={gold ? '#7A4B00' : on ? '#fff' : C.muted} style={{ fontFamily: F.black }}>{level}</Txt>
@@ -396,7 +396,7 @@ export function LevelUpScene({ from, to, button = 'Continue', onNext }: { from: 
   });
 
   return (
-    <Scene timeline={timeline} button={button} onNext={onNext}>
+    <Scene timeline={timeline} button={button} color={C.success} onNext={onNext}>
       <View style={{ width: BADGE, height: BADGE, alignItems: 'center', justifyContent: 'center' }}>
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: cover * 2, height: cover * 2, borderRadius: cover, backgroundColor: '#4B3BC9' }, wipe]} />
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: raySize, height: raySize }, rays]}>
@@ -471,7 +471,7 @@ function QuestScene({ title, xp, levelsUp, onNext }: { title: string; xp: number
     <Scene timeline={timeline} button={levelsUp ? 'Continue' : 'Nice'} onNext={onNext}>
       <Medal t={t} icon="trophy" color={C.flame} />
       <Appear t={t} at={280} style={{ marginTop: S.xl, marginBottom: S.xl }}>
-        <Txt v="label" center color={C.brandDark}>Quest complete</Txt>
+        <Txt v="label" center color={C.flame}>Quest complete</Txt>
         <Txt v="h1" center style={{ marginTop: 4 }}>{title}</Txt>
       </Appear>
       <XpBurst t={t} at={QUEST_XP_AT} xp={xp} total={state.runner.xp} />
@@ -521,7 +521,7 @@ function Shard({ i, t }: { i: number; t: Clock }) {
   const reach = 110 + seedOf(i, 42) * 110;
   const spin = (seedOf(i, 43) - 0.5) * 520;
   const life = 850 + seedOf(i, 44) * 350;
-  const color = cx < 32 ? C.protector : shade(C.protector, 0.15);
+  const color = cx < 32 ? C.shield : shade(C.shield, 0.15);
   const anim = useAnimatedStyle(() => {
     const p = span(t.value, SHATTER, SHATTER + life);
     const out = easeOut(p) * reach;
@@ -591,7 +591,7 @@ function ProtectorScene({ streak, protectorsLeft, onDone }: ProtectorCelebration
   });
 
   return (
-    <Scene timeline={timeline} button="Keep going" onNext={onDone} bg={C.night} backdrop={<Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#CDEFFF' }, flash]} />}>
+    <Scene timeline={timeline} button="Keep going" color={C.flame} onNext={onDone} bg={C.night} backdrop={<Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#CDEFFF' }, flash]} />}>
       <Animated.View style={[{ width: STAGE, height: STAGE }, stage]}>
         <Animated.View style={[{ position: 'absolute', left: (STAGE - 180) / 2, top: 62, transformOrigin: '50% 100%' }, flame]}>
           <LiveFlame size={180} glow={0.5} />
@@ -599,7 +599,7 @@ function ProtectorScene({ streak, protectorsLeft, onDone }: ProtectorCelebration
         <View style={{ position: 'absolute', left: 0, right: 0, top: GUARD_Y, height: GUARD, alignItems: 'center', justifyContent: 'center' }}>
           <ShockRing t={t} at={SHATTER} size={STAGE * 1.2} color="#A8E3FF" />
           <ShockRing t={t} at={SHATTER + 180} size={STAGE} color={C.flame} />
-          <SparkBurst t={t} at={SHATTER} count={14} radius={170} colors={['#A8E3FF', '#fff', C.protector]} size={7} />
+          <SparkBurst t={t} at={SHATTER} count={14} radius={170} colors={['#A8E3FF', '#fff', C.shield]} size={7} />
         </View>
         <Animated.View style={[{ position: 'absolute', left: GUARD_X, top: GUARD_Y }, guard]}>
           <Shield size={GUARD} />
@@ -622,9 +622,9 @@ function ProtectorScene({ streak, protectorsLeft, onDone }: ProtectorCelebration
         <Txt v="display" center color="#fff">Streak saved!</Txt>
       </Animated.View>
       <Appear t={t} at={SHATTER + 750} style={{ marginTop: S.sm, maxWidth: 310 }}>
-        <Txt v="body" center color={C.nightText}>You missed a week, so a protector took the hit. {streak > 0 ? `Your ${streak} week streak lives on.` : 'You’re still in it.'}</Txt>
+        <Txt v="body" center color="#C9C7E6">You missed a week, so a protector took the hit. {streak > 0 ? `Your ${streak} week streak lives on.` : 'You’re still in it.'}</Txt>
       </Appear>
-      <Appear t={t} at={SHATTER + 1000} style={{ marginTop: S.xl, flexDirection: 'row', alignItems: 'center', gap: S.md, backgroundColor: C.nightSoft, borderRadius: 18, paddingVertical: S.md, paddingHorizontal: S.lg }}>
+      <Appear t={t} at={SHATTER + 1000} style={{ marginTop: S.xl, flexDirection: 'row', alignItems: 'center', gap: S.md, backgroundColor: C.nightSoft, borderRadius: R.block, paddingVertical: S.md, paddingHorizontal: S.lg }}>
         <View style={{ flexDirection: 'row', gap: 4 }}>
           {Array.from({ length: MAX_PROTECTORS }, (_, i) => (
             <Slot key={i} t={t} filled={i < protectorsLeft} spent={i === protectorsLeft} />
@@ -632,7 +632,7 @@ function ProtectorScene({ streak, protectorsLeft, onDone }: ProtectorCelebration
         </View>
         <View style={{ flexShrink: 1 }}>
           <Txt v="h3" color="#fff">{protectorsLeft > 0 ? `${protectorsLeft} protector${protectorsLeft > 1 ? 's' : ''} left` : 'No protectors left'}</Txt>
-          <Txt v="small" color={C.nightMuted}>Every {PROTECTOR_EVERY} kept weeks earns one.</Txt>
+          <Txt v="small" color="#A5A3C8">Every {PROTECTOR_EVERY} kept weeks earns one.</Txt>
         </View>
       </Appear>
     </Scene>

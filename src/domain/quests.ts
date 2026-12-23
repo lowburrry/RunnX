@@ -13,11 +13,11 @@ export interface QuestStep {
 export type ChapterId = 'start' | 'plan' | 'run' | 'friends' | 'yours';
 
 export const CHAPTERS: { id: ChapterId; title: string; line: string; icon: string; color: string }[] = [
-  { id: 'start', title: 'First steps', line: 'The basics, in a minute or two', icon: 'footsteps', color: '#EC5016' },
-  { id: 'run', title: 'On the run', line: 'What you pick up along the way', icon: 'stopwatch', color: '#F08A12' },
-  { id: 'plan', title: 'Your plan', line: 'Build weeks that fit your life', icon: 'calendar', color: '#3069BF' },
-  { id: 'friends', title: 'Friends', line: 'Running is easier with company', icon: 'people', color: '#5A4BB5' },
-  { id: 'yours', title: 'Make it yours', line: 'Little touches, all up to you', icon: 'sparkles', color: '#2B965A' },
+  { id: 'start', title: 'First steps', line: 'The basics, in a minute or two', icon: 'footsteps', color: '#FF6B2C' },
+  { id: 'run', title: 'On the run', line: 'What you pick up along the way', icon: 'stopwatch', color: '#FF9600' },
+  { id: 'plan', title: 'Your plan', line: 'Build weeks that fit your life', icon: 'calendar', color: '#3B82F6' },
+  { id: 'friends', title: 'Friends', line: 'Running is easier with company', icon: 'people', color: '#6C5CE7' },
+  { id: 'yours', title: 'Make it yours', line: 'Little touches, all up to you', icon: 'sparkles', color: '#22C55E' },
 ];
 
 /** What has to be true before a quest is offered. */

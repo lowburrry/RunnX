@@ -10,16 +10,14 @@ import { refreshSocial, usePhotoLink, type SocialStage } from '@/state/social';
 
 import { Sheet } from './chrome';
 import { Button, Card, Icon, OptionCard, Txt, tap } from './kit';
-import { C, F, R, S } from './theme';
+import { C, F, R, S, shade } from './theme';
 
-/** What a profile has until its owner's colour is set. */
-const NO_COLOR = '#FF6B2C';
-const FACE_COLORS = ['#CF5B14', C.info, C.success, C.xp, '#AF3468', '#1F8A85', C.warn];
+const FACE_COLORS = ['#FF6B2C', '#3B82F6', '#22C55E', '#6C5CE7', '#DB2777', '#0EA5A4', '#F59E0B'];
 
 /** A photo, or the first letter on a colour until there is one. */
 export function Avatar({ name, color, photo, size = 44, ring }: { name: string; color?: string; photo?: string | null; size?: number; ring?: string }) {
   const uri = usePhotoLink(photo);
-  const bg = color && color.toUpperCase() !== NO_COLOR ? color : FACE_COLORS[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % FACE_COLORS.length];
+  const bg = color && color !== FACE_COLORS[0] ? color : FACE_COLORS[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % FACE_COLORS.length];
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: ring ? Math.max(2, size * 0.05) : 0, borderColor: ring }}>
       {uri ? (
@@ -66,7 +64,7 @@ export function Field(props: TextInputProps & { label?: string; style?: StylePro
         placeholderTextColor={C.muted}
         autoCorrect={false}
         {...input}
-        style={{ fontFamily: F.bold, fontSize: 17, color: C.ink, backgroundColor: '#fff', borderWidth: 1, borderColor: C.line, borderRadius: R.md, paddingHorizontal: S.lg, paddingVertical: 12, minWidth: 0 }}
+        style={{ fontFamily: F.bold, fontSize: 17, color: C.ink, backgroundColor: '#fff', borderWidth: 2, borderBottomWidth: 4, borderColor: C.line, borderRadius: R.md, paddingHorizontal: S.lg, paddingVertical: 12, minWidth: 0 }}
       />
     </View>
   );
@@ -109,7 +107,7 @@ export function FollowButton({ person, size = 'md', onChange }: { person: Pick<L
         icon={state === 'yes' ? (person.followsMe ? 'people' : 'checkmark') : state === 'asked' ? 'time' : 'person-add'}
         size={size}
         variant={on ? 'outline' : 'solid'}
-        color={on ? C.inkSoft : C.brand}
+        color={on ? C.inkSoft : C.xp}
         disabled={busy}
         onPress={press}
       />
@@ -179,10 +177,10 @@ export function SafetySheet({ person, onClose, onBlocked, extra }: { person: Per
         )}
         {step === 'report' && (
           <>
-            {REASONS.map((r) => <OptionCard key={r.id} compact title={r.title} icon={r.icon} selected={reason === r.id} onPress={() => setReason(r.id)} />)}
+            {REASONS.map((r) => <OptionCard key={r.id} compact title={r.title} icon={r.icon} color={C.xp} selected={reason === r.id} onPress={() => setReason(r.id)} />)}
             {reason && <Field value={note} onChangeText={setNote} maxLength={300} placeholder="Anything to add? (optional)" />}
             <ErrorText>{error}</ErrorText>
-            <Button title={busy ? 'Sending…' : 'Send report'} disabled={!reason || busy} onPress={() => run(() => api.report(person.id, reason!, note)).then((ok) => ok && setStep('sent'))} />
+            <Button title={busy ? 'Sending…' : 'Send report'} disabled={!reason || busy} color={C.xp} onPress={() => run(() => api.report(person.id, reason!, note)).then((ok) => ok && setStep('sent'))} />
           </>
         )}
         {step === 'sent' && (
@@ -190,7 +188,7 @@ export function SafetySheet({ person, onClose, onBlocked, extra }: { person: Per
             <Txt v="body" color={C.inkSoft}>Your report is in and {person.name} won’t know it was you. You can also block them so you don’t see each other.</Txt>
             <Button title="Block them too" icon="ban" variant="outline" color={C.danger} disabled={busy} onPress={block} />
             <ErrorText>{error}</ErrorText>
-            <Button title="Done" onPress={close} />
+            <Button title="Done" color={C.success} onPress={close} />
           </>
         )}
         {step === 'block' && (
@@ -230,7 +228,7 @@ export function SwitchRow({ title, sub, icon, value, onChange, locked }: { title
 
 export function IconTile({ icon, color = C.inkSoft, tint = C.bg }: { icon: string; color?: string; tint?: string }) {
   return (
-    <View style={{ width: 38, height: 38, borderRadius: R.md, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 38, height: 38, borderRadius: R.chip, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}>
       <Icon name={icon} size={20} color={color} />
     </View>
   );
@@ -252,15 +250,15 @@ export function SocialGate({ stage, opensIn }: { stage: SocialStage; opensIn?: n
     : GATE[stage];
   if (!gate) return null;
   return (
-    <Card style={{ gap: S.md }}>
+    <Card color={C.xpTint} border="#D6D0FF" style={{ gap: S.md }}>
       <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
-        <View style={{ width: 54, height: 54, borderRadius: R.lg, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 54, height: 54, borderRadius: R.block, backgroundColor: C.xp, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 4, borderBottomColor: shade(C.xp, 0.25) }}>
           <Icon name={gate.icon} size={28} color="#fff" />
         </View>
         <Txt v="h2" style={{ flex: 1 }}>{gate.title}</Txt>
       </View>
       <Txt v="body" color={C.inkSoft}>{gate.body}</Txt>
-      {'cta' in gate && gate.cta && <Button title={gate.cta} onPress={() => (gate.href ? router.push(gate.href) : refreshSocial(true))} />}
+      {'cta' in gate && gate.cta && <Button title={gate.cta} color={C.xp} onPress={() => (gate.href ? router.push(gate.href) : refreshSocial(true))} />}
     </Card>
   );
 }

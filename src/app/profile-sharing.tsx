@@ -42,15 +42,15 @@ export default function ProfileSharing() {
       {preview ? (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, marginVertical: S.md }}>
-            <Button title="Anyone" icon="earth" size="md" variant={preview === 'anyone' ? 'solid' : 'outline'} onPress={() => setPreview('anyone')} />
-            <Button title="A friend" icon="people" size="md" variant={preview === 'friend' ? 'solid' : 'outline'} onPress={() => setPreview('friend')} />
+            <Button title="Anyone" icon="earth" color={C.xp} size="md" variant={preview === 'anyone' ? 'solid' : 'outline'} onPress={() => setPreview('anyone')} />
+            <Button title="A friend" icon="people" color={C.xp} size="md" variant={preview === 'friend' ? 'solid' : 'outline'} onPress={() => setPreview('friend')} />
           </View>
           {hidden ? <Card><Txt v="body">Your profile is private. Someone you don’t know only sees your initial if you’re in the same league pack.</Txt></Card> : (
             <>
               <ProfileHeader {...face} photo={home?.me.photoHidden ? null : face.photo} username={home?.me.username} following={home?.me.following} followers={home?.me.followers} />
               {home && !prefs.private && !teen && preview === 'anyone' && (
                 <View style={{ marginTop: S.md, gap: S.xs }}>
-                  <Button title={copied ? 'Link copied' : 'Share profile link'} disabled={busy} icon="share-social" variant="outline" onPress={() => run(async () => {
+                  <Button title={copied ? 'Link copied' : 'Share profile link'} disabled={busy} icon="share-social" color={C.xp} variant="outline" onPress={() => run(async () => {
                     if (await shareText(appLink(`/runner/${home.me.id}`)) === 'copied') setCopied(true);
                   })} />
                   <Txt v="small" color={C.muted} center>People with a RunnX social profile can open this link.</Txt>
@@ -64,7 +64,7 @@ export default function ProfileSharing() {
       ) : (
         <>
           <Txt v="body" color={C.inkSoft} style={{ marginVertical: S.md }}>Choose one audience for each part. Your routes, run times of day, heart rate and injury status are never shared.</Txt>
-          <Button title="Preview my profile" icon="eye" disabled={!ready} onPress={() => { setPreview('anyone'); dispatch({ type: 'completeQuest', id: 'profile' }); }} />
+          <Button title="Preview my profile" icon="eye" color={C.xp} disabled={!ready} onPress={() => { setPreview('anyone'); dispatch({ type: 'completeQuest', id: 'profile' }); }} />
           <ErrorText>{error}</ErrorText>
           <SectionTitle>Findability</SectionTitle>
           <Card>
@@ -89,7 +89,7 @@ export default function ProfileSharing() {
                     return (
                       <Pressable key={a} accessibilityRole="radio" accessibilityLabel={`${title}: ${AUDIENCE[a].label}`} accessibilityState={{ selected }} disabled={!ready || busy} onPress={() => { tap(); choose(id, a); }} style={{
                         flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, minHeight: 40,
-                        borderRadius: R.sm, borderWidth: 1, borderColor: selected ? AUDIENCE[a].color : C.line, backgroundColor: selected ? AUDIENCE[a].color : C.bg,
+                        borderRadius: R.sm, borderWidth: 2, borderColor: selected ? AUDIENCE[a].color : C.line, backgroundColor: selected ? AUDIENCE[a].color : C.bg,
                       }}>
                         <Icon name={AUDIENCE[a].icon} size={14} color={selected ? '#fff' : C.inkSoft} />
                         <Txt v="small" color={selected ? '#fff' : C.inkSoft}>{AUDIENCE[a].label}</Txt>

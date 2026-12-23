@@ -1,6 +1,7 @@
 /**
  * Today: today's run, this week's streak, quests and the weekly check-in.
  */
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, View, type ScrollViewInstance } from 'react-native';
@@ -21,7 +22,7 @@ import { Button, Card, Icon, Pill, Rise, SectionTitle, Txt, tap } from '@/ui/kit
 import { LiveRunBanner } from '@/ui/liveRunBanner';
 import { QuestCard, useCollect, useInstallQuest, useQuestCatchUp, useQuests } from '@/ui/quests';
 import { RescheduleSheet } from '@/ui/reschedule';
-import { C, F, R, S } from '@/ui/theme';
+import { C, F, R, S, shade } from '@/ui/theme';
 
 function greeting() {
   const h = new Date().getHours();
@@ -77,9 +78,9 @@ export default function Today() {
 
         {state.runner.injuryPaused && (
           <Rise delay={60} style={{ marginTop: S.lg }}>
-            <Card color={C.shieldTint} border={C.shieldLine} style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
+            <Card color={C.shieldTint} border="#B8E6FC" style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
               <Icon name="bandage" size={26} color={C.shield} />
-              <Txt v="small" color={C.shieldDark} style={{ flex: 1, fontFamily: F.bold }}>Injury pause is on. Your streak is frozen, so rest without worrying.</Txt>
+              <Txt v="small" color="#0369A1" style={{ flex: 1, fontFamily: F.bold }}>Injury pause is on. Your streak is frozen, so rest without worrying.</Txt>
             </Card>
           </Rise>
         )}
@@ -111,15 +112,15 @@ export default function Today() {
 
         {showCheckIn && (
           <Rise delay={220} style={{ marginTop: S.lg }}>
-            <Card onPress={() => setCheckIn(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-              <View style={{ width: 44, height: 44, borderRadius: R.md, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
+            <Card color={C.xpTint} border="#D6D0FF" onPress={() => setCheckIn(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+              <View style={{ width: 44, height: 44, borderRadius: R.tile, backgroundColor: C.xp, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name="chatbubbles" size={22} color="#fff" />
               </View>
               <View style={{ flex: 1 }}>
-                <Txt v="h3" >Weekly check-in</Txt>
+                <Txt v="h3" color={shade(C.xp, 0.2)}>Weekly check-in</Txt>
                 <Txt v="small" color={C.inkSoft}>Anything in the way this week?</Txt>
               </View>
-              <Icon name="chevron-forward" size={20} color={C.muted} />
+              <Icon name="chevron-forward" size={20} color={C.xp} />
             </Card>
           </Rise>
         )}
@@ -165,18 +166,18 @@ function CoachTip({ kind }: { kind: PlannedWorkout['type'] | 'rest' }) {
   };
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Another coach tip" onPress={another}>
-      <View style={{ flexDirection: 'row', gap: S.md, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: R.lg, padding: S.md, alignItems: 'center', minHeight: 92 }}>
-        <Animated.View style={[{ width: 36, height: 36, borderRadius: R.sm, backgroundColor: C.successTint, alignItems: 'center', justifyContent: 'center' }, icon]}>
-          <Icon name={tip.icon} size={18} color={C.successDark} />
+      <View style={{ flexDirection: 'row', gap: S.md, backgroundColor: C.successTint, borderRadius: R.lg, padding: S.md, alignItems: 'center', minHeight: 92 }}>
+        <Animated.View style={[{ width: 36, height: 36, borderRadius: R.chip, backgroundColor: C.success, alignItems: 'center', justifyContent: 'center' }, icon]}>
+          <Icon name={tip.icon} size={18} color="#fff" />
         </Animated.View>
         <View style={{ flex: 1 }}>
-          <Txt v="tiny" color={C.muted}>Coach tip</Txt>
+          <Txt v="tiny" color={C.successDark}>COACH TIP</Txt>
           <Animated.View style={text}>
-            <Txt v="small">{tip.text}</Txt>
+            <Txt v="small" color={C.successDark} style={{ fontFamily: F.bold }}>{tip.text}</Txt>
           </Animated.View>
         </View>
         <Animated.View style={arrow}>
-          <Icon name="refresh" size={20} color={C.muted} />
+          <Icon name="refresh" size={20} color={C.success} />
         </Animated.View>
       </View>
     </Pressable>
@@ -205,7 +206,7 @@ function Quests({ hide, onCollect }: { hide?: string; onCollect: (id: string) =>
             <QuestCard quest={q} onCollect={() => onCollect(q.id)} />
           </Rise>
         ))}
-        <Button variant="ghost" title="See all quests" icon="list" onPress={() => router.push('/quest')} />
+        <Button variant="ghost" title="See all quests" icon="list" color={C.xp} onPress={() => router.push('/quest')} />
       </View>
     </>
   );
@@ -231,7 +232,7 @@ function WeekCard({ workouts }: { workouts: PlannedWorkout[] }) {
         {d.streak > 0 ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.brandTint, paddingHorizontal: 12, paddingVertical: 6, borderRadius: R.pill }}>
             <Flame size={22} />
-            <Txt v="h3" color={C.flameDeep} style={{ fontSize: 15 }}>{d.streak} week streak</Txt>
+            <Txt v="h3" color={C.flameDeep}>{d.streak} week streak</Txt>
           </View>
         ) : (
           <Pressable accessibilityRole="button" accessibilityLabel="How weekly streaks work" hitSlop={10} onPress={() => { tap(); router.push('/quest/streaks'); }}>
@@ -280,10 +281,12 @@ function DayDot({ letter, workout, ran, isToday, rest, delay }: { letter: string
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: done ? C.flame : workout ? '#fff' : C.bg,
-            borderWidth: workout && !done ? 2 : 0,
+            borderWidth: workout && !done ? 3 : 0,
             borderColor: color,
+            borderBottomWidth: done ? 3 : workout ? 3 : 0,
+            borderBottomColor: done ? C.flameDeep : color,
           },
-          isToday && !done && { borderWidth: 2, borderColor: C.brand, backgroundColor: C.brandTint },
+          isToday && !done && { borderColor: C.brand, borderBottomColor: C.brandDark, backgroundColor: C.brandTint },
           anim,
         ]}>
         {done ? <Icon name="checkmark" size={20} color="#fff" /> : workout ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} /> : rest && <Icon name="moon" size={13} color={C.lineDark} />}
@@ -293,34 +296,34 @@ function DayDot({ letter, workout, ran, isToday, rest, delay }: { letter: string
 }
 
 function TodayRun({ workout, onMove }: { workout: PlannedWorkout; onMove: () => void }) {
+  const m = CATALOG[workout.type];
   return (
-    <View style={{ borderRadius: R.xl, backgroundColor: C.night, padding: S.xl }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-        <TypeBadge type={workout.type} size={26} />
-        <Txt v="label" color={C.nightText}>Today’s run</Txt>
-      </View>
-      <Txt v="display" color="#fff" style={{ marginTop: S.md }} onPress={() => router.push(`/workout/${workout.id}`)}>
-        {workout.title}
-      </Txt>
-      <Txt v="h3" color="#fff" style={{ marginTop: 4 }}>{formatRange(workout.range)}</Txt>
-      <Txt v="body" color={C.nightText} style={{ marginTop: S.sm }}>{workout.purpose}</Txt>
-      <View style={{ marginTop: S.lg, marginBottom: S.lg, backgroundColor: C.nightSoft, borderRadius: R.md, padding: S.md }}>
-        <WorkoutChart workout={{ ...workout }} height={46} dark />
-      </View>
-      <Button title="Start run" icon="play" onPress={() => router.push(`/record?id=${workout.id}`)} />
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: S.sm }}>
-        <Button variant="ghost" title="Just show up · 10 min" icon="walk" color="#fff" onPress={() => router.push(`/record?id=${workout.id}&showup=1`)} />
-        <Button variant="ghost" title="Move" icon="swap-horizontal" color="#fff" onPress={onMove} />
-      </View>
+    <View style={{ borderRadius: R.xl, backgroundColor: shade(m.color, 0.22), paddingBottom: 6 }}>
+      <LinearGradient colors={[m.color, shade(m.color, 0.1)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: R.xl, padding: S.xl }}>
+        <Txt v="label" color="rgba(255,255,255,0.85)">Today’s run</Txt>
+        <Txt v="display" color="#fff" style={{ marginTop: S.md }} onPress={() => router.push(`/workout/${workout.id}`)}>
+          {workout.title}
+        </Txt>
+        <Txt v="h3" color="rgba(255,255,255,0.92)" style={{ marginTop: 2 }}>{formatRange(workout.range)}</Txt>
+        <Txt v="body" color="rgba(255,255,255,0.88)" style={{ marginTop: S.sm }}>{workout.purpose}</Txt>
+        <View style={{ marginTop: S.lg, marginBottom: S.lg, backgroundColor: 'rgba(0,0,0,0.12)', borderRadius: R.md, padding: S.md }}>
+          <WorkoutChart workout={{ ...workout }} height={46} />
+        </View>
+        <Button title="Start run" icon="play" color="#FFFFFF" textColor={shade(m.color, 0.25)} onPress={() => router.push(`/record?id=${workout.id}`)} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: S.sm }}>
+          <Button variant="ghost" title="Just show up · 10 min" icon="walk" color="#fff" onPress={() => router.push(`/record?id=${workout.id}&showup=1`)} />
+          <Button variant="ghost" title="Move" icon="swap-horizontal" color="#fff" onPress={onMove} />
+        </View>
+      </LinearGradient>
     </View>
   );
 }
 
 function DoneCard({ run, workout }: { run: FinishedRun; workout?: PlannedWorkout }) {
   return (
-    <Card onPress={() => router.push(`/run/${run.id}`)}>
+    <Card color={C.successTint} border="#BBF0CF" onPress={() => router.push(`/run/${run.id}`)}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: C.success, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: C.success, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 4, borderBottomColor: C.successDark }}>
           <Icon name="checkmark" size={32} color="#fff" />
         </View>
         <View style={{ flex: 1 }}>
@@ -339,21 +342,21 @@ function RestCard({ next }: { next?: PlannedWorkout }) {
   return (
     <Card color={C.night} border={C.nightSoft}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-        <Icon name="moon" size={40} color={C.nightWarn} />
+        <Icon name="moon" size={40} color="#FFD66B" />
         <View style={{ flex: 1 }}>
-          <Txt v="label" color={C.nightMuted}>Rest day</Txt>
+          <Txt v="label" color="#A5A3C8">Rest day</Txt>
           <Txt v="h2" color="#fff">Rest is training too</Txt>
-          <Txt v="small" color={C.nightText}>Your body gets fitter on the days in between. Rest never costs your streak.</Txt>
+          <Txt v="small" color="#C9C7E6">Your body gets fitter on the days in between. Rest never costs your streak.</Txt>
         </View>
       </View>
       {next && (
-        <Card color={C.nightSoft} border={C.nightLine} style={{ marginTop: S.lg, flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }} onPress={() => router.push(`/workout/${next.id}`)}>
+        <Card color={C.nightSoft} border="#34315A" style={{ marginTop: S.lg, flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }} onPress={() => router.push(`/workout/${next.id}`)}>
           <TypeBadge type={next.type} size={38} />
           <View style={{ flex: 1 }}>
-            <Txt v="tiny" color={C.nightMuted}>Next · {DAY_LONG[weekday(next.date)]}</Txt>
+            <Txt v="tiny" color="#A5A3C8">NEXT · {DAY_LONG[weekday(next.date)].toUpperCase()}</Txt>
             <Txt v="h3" color="#fff">{next.title} · {formatRange(next.range)}</Txt>
           </View>
-          <Icon name="chevron-forward" size={18} color={C.nightMuted} />
+          <Icon name="chevron-forward" size={18} color="#A5A3C8" />
         </Card>
       )}
     </Card>
@@ -371,15 +374,15 @@ function CheckInSheet({ visible, workouts, onClose, onMove }: { visible: boolean
           <Card key={w.id} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }}>
             <TypeBadge type={w.type} size={38} />
             <View style={{ flex: 1 }}>
-              <Txt v="tiny" color={C.muted}>{DAY_LONG[weekday(w.date)]}</Txt>
+              <Txt v="tiny" color={C.muted}>{DAY_LONG[weekday(w.date)].toUpperCase()}</Txt>
               <Txt v="h3">{w.title}</Txt>
             </View>
-            <Button title="Move" size="md" onPress={() => onMove(w)} />
+            <Button title="Move" size="md" color={C.xp} onPress={() => onMove(w)} />
           </Card>
         ))}
       </View>
       <View style={{ marginTop: S.lg }}>
-        <Button title="All good this week" onPress={onClose} />
+        <Button title="All good this week" color={C.success} onPress={onClose} />
       </View>
     </SheetLazy>
   );
@@ -401,36 +404,39 @@ function FreeRunCard() {
   const longest = Math.max(0, ...state.runs.filter((r) => r.date >= from).map((r) => r.durationMin));
   const ranToday = state.runs.some((r) => r.date === d.today);
   return (
-    <View style={{ borderRadius: R.xl, backgroundColor: C.night, padding: S.xl }}>
-      <Txt v="label" color={C.nightText}>{ranToday ? 'Ran today' : 'Any run counts'}</Txt>
-      <Txt v="display" color="#fff" style={{ marginTop: S.sm }}>{ranToday ? 'Nice work!' : longest ? 'Go for a run' : 'Your first run'}</Txt>
-      <Txt v="body" color={C.nightText} style={{ marginTop: S.sm }}>
-        {longest || ranToday ? 'Any day, any length. Ten minutes counts as much as an hour for your streak.' : 'Ten easy minutes is plenty. Walk whenever you like, it all counts.'}
-      </Txt>
-      {longest > 0 && (
-        <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', backgroundColor: C.nightSoft, borderRadius: R.md, padding: S.md, marginTop: S.lg }}>
-          <Icon name="resize" size={18} color="#fff" />
-          <Txt v="small" color="#fff" style={{ flex: 1, fontFamily: F.bold }}>
-            Your longest run lately is {Math.round(longest)} min. Up to about {Math.round(longest * 1.1)} min is a gentle next step.
-          </Txt>
+    <View style={{ borderRadius: R.xl, backgroundColor: shade(C.brand, 0.22), paddingBottom: 6 }}>
+      <LinearGradient colors={[C.brand, C.flame]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: R.xl, padding: S.xl }}>
+        <Txt v="label" color="rgba(255,255,255,0.85)">{ranToday ? 'Ran today' : 'Any run counts'}</Txt>
+        <Txt v="display" color="#fff" style={{ marginTop: S.sm }}>{ranToday ? 'Nice work!' : longest ? 'Go for a run' : 'Your first run'}</Txt>
+        <Txt v="body" color="rgba(255,255,255,0.92)" style={{ marginTop: S.sm }}>
+          {longest || ranToday ? 'Any day, any length. Ten minutes counts as much as an hour for your streak.' : 'Ten easy minutes is plenty. Walk whenever you like, it all counts.'}
+        </Txt>
+        {longest > 0 && (
+          <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.14)', borderRadius: R.md, padding: S.md, marginTop: S.lg }}>
+            <Icon name="resize" size={18} color="#fff" />
+            <Txt v="small" color="#fff" style={{ flex: 1, fontFamily: F.bold }}>
+              Your longest run lately is {Math.round(longest)} min. Up to about {Math.round(longest * 1.1)} min is a gentle next step.
+            </Txt>
+          </View>
+        )}
+        <View style={{ marginTop: S.lg }}>
+          <Button title={ranToday ? 'Run again' : 'Start a run'} icon="play" color="#FFFFFF" textColor={C.brandDark} onPress={() => router.push('/record?free=1')} />
         </View>
-      )}
-      <View style={{ marginTop: S.lg }}>
-        <Button title={ranToday ? 'Run again' : 'Start a run'} icon="play" onPress={() => router.push('/record?free=1')} />
-      </View>
+      </LinearGradient>
     </View>
   );
 }
 
 function OpenWeekCard({ first }: { first: boolean }) {
   return (
-    <Card style={{ gap: S.sm }}>
-      <Txt v="label" color={C.brandDark}>Nothing planned yet</Txt>
+    <Card color={C.xpTint} border="#D6D0FF" style={{ gap: S.sm }}>
+      <Txt v="label" color={C.xp}>Nothing planned yet</Txt>
       <Txt v="h2">{first ? 'Start with an easy run' : 'Your week is open'}</Txt>
       <Txt v="small" color={C.inkSoft}>{first ? 'No plan needed. Go at a pace you can talk at.' : 'Make a plan, or head out when it suits you.'}</Txt>
       <Button
         title={first ? 'Start a run' : 'Plan this week'}
         icon={first ? 'play' : 'calendar'}
+        color={C.xp}
         size="md"
         onPress={() => first ? router.push('/record?free=1') : router.navigate({ pathname: '/plan', params: { view: 'week' } })}
       />

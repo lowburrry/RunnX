@@ -103,7 +103,7 @@ export default function RaceReviewScreen() {
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: S.md }}>
         <CloseButton icon="chevron-back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/race-review'))} />
         <View style={{ flexDirection: 'row', gap: S.lg, alignItems: 'center' }}>
-          <Button variant="ghost" title={editing ? 'Done' : 'Edit'} icon={editing ? 'checkmark' : 'create-outline'} onPress={() => setEditing((e) => !e)} />
+          <Button variant="ghost" title={editing ? 'Done' : 'Edit'} icon={editing ? 'checkmark' : 'create-outline'} color={C.xp} onPress={() => setEditing((e) => !e)} />
           <Button variant="ghost" title="Share" icon="share-outline" onPress={share} />
         </View>
       </View>
@@ -136,7 +136,7 @@ export default function RaceReviewScreen() {
                   icon={g.achieved === null ? 'help' : g.achieved ? 'checkmark' : 'close'}
                   text={g.achieved === null ? (editing ? 'Hit?' : '–') : g.achieved ? 'Yes' : 'No'}
                   color={g.achieved === null ? C.muted : g.achieved ? C.successDark : C.danger}
-                  tint={g.achieved === null ? C.bg : g.achieved ? C.successTint : C.dangerTint}
+                  tint={g.achieved === null ? C.bg : g.achieved ? C.successTint : '#FDECEC'}
                 />
               </Pressable>
             </View>
@@ -148,7 +148,7 @@ export default function RaceReviewScreen() {
 
       <SplitsCard review={review} editing={editing} setSplits={(splits) => set({ splits })} />
 
-      <SectionTitle right={editing && state.plan ? <Button variant="ghost" title="Refresh" icon="refresh" onPress={refreshBlock} /> : undefined}>
+      <SectionTitle right={editing && state.plan ? <Button variant="ghost" title="Refresh" icon="refresh" color={C.xp} onPress={refreshBlock} /> : undefined}>
         Training block
       </SectionTitle>
       {review.blockSummary && review.blockSummary.weeks > 0 ? (
@@ -156,7 +156,7 @@ export default function RaceReviewScreen() {
       ) : (
         <Card style={{ alignItems: 'center', gap: S.sm }}>
           <Txt v="small" color={C.muted} center>No training block attached.</Txt>
-          {state.plan && <Button title="Attach my plan" icon="attach" size="md" onPress={refreshBlock} />}
+          {state.plan && <Button title="Attach my plan" icon="attach" size="md" color={C.xp} onPress={refreshBlock} />}
         </Card>
       )}
 
@@ -210,14 +210,14 @@ function RaceHeader({
   if (!editing) {
     return (
       <Rise>
-        <Card color={C.brandTint} border={C.brandLine}>
+        <Card color={C.brandTint} border="#FFD2BD">
           <Txt v="label" color={C.brand}>{distanceLabel(race.distanceKm)} · {prettyDate(race.date)} {race.date.slice(0, 4)}</Txt>
           <Txt v="h1" style={{ marginTop: S.xs }}>{race.name.trim() || 'Untitled race'}</Txt>
           {race.location ? <Txt v="small" color={C.inkSoft}>{race.location}</Txt> : null}
           <View style={{ flexDirection: 'row', marginTop: S.lg }}>
-            <Stat value={race.resultSec ? formatDuration(race.resultSec) : '–'} label="Time" color={C.brand} />
-            <Stat value={race.resultSec ? paceFor(race.resultSec, race.distanceKm).replace('/km', '') : '–'} label="Pace /km" color={C.ink} />
-            <Stat value={race.placing?.trim() || '–'} label="Place" />
+            <Stat value={race.resultSec ? formatDuration(race.resultSec) : '–'} label="TIME" color={C.brand} />
+            <Stat value={race.resultSec ? paceFor(race.resultSec, race.distanceKm).replace('/km', '') : '–'} label="PACE /KM" color={C.ink} />
+            <Stat value={race.placing?.trim() || '–'} label="PLACE" color={C.xp} />
           </View>
           {review.rating && <Stars value={review.rating} style={{ marginTop: S.md }} />}
         </Card>
@@ -355,9 +355,9 @@ function BlockCard({ block }: { block: BlockSummary }) {
   return (
     <Card>
       <View style={{ flexDirection: 'row' }}>
-        <Stat value={`${block.weeks}`} label="Weeks" />
-        <Stat value={`${block.totalKm}`} label="Total km" color={C.brand} />
-        <Stat value={`${block.runs}`} label="Runs" color={C.flame} />
+        <Stat value={`${block.weeks}`} label="WEEKS" color={C.xp} />
+        <Stat value={`${block.totalKm}`} label="TOTAL KM" color={C.brand} />
+        <Stat value={`${block.runs}`} label="RUNS" color={C.flame} />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: 110, gap: 4, marginTop: S.lg }}>
         {block.weeksKm.map((km, i) => (
@@ -368,10 +368,10 @@ function BlockCard({ block }: { block: BlockSummary }) {
           </View>
         ))}
       </View>
-      <Txt v="tiny" color={C.muted} center style={{ marginTop: 2 }}>km per week</Txt>
+      <Txt v="tiny" color={C.muted} center style={{ marginTop: 2 }}>KM PER WEEK</Txt>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, marginTop: S.lg }}>
         <Pill icon="trending-up" text={`Peak ${block.peakWeekKm} km`} color={C.brand} tint={C.brandTint} />
-        <Pill icon="trail-sign" text={`Longest ${block.longestRunKm} km`} color={C.info} tint={C.infoTint} />
+        <Pill icon="trail-sign" text={`Longest ${block.longestRunKm} km`} color="#3B82F6" tint="#EAF2FF" />
         <Pill icon="flame" text={`${block.keptWeeks} of ${block.weeks} weeks kept`} color={C.flame} tint={C.warnTint} />
       </View>
       {types.length > 0 && (
@@ -427,7 +427,7 @@ const inputStyle = {
   fontSize: 16,
   color: C.ink,
   backgroundColor: C.bg,
-  borderWidth: 1,
+  borderWidth: 2,
   borderColor: C.line,
   borderRadius: R.sm,
   paddingHorizontal: S.md,

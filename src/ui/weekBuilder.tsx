@@ -58,7 +58,7 @@ export function DaySlotPicker({ habit, onChange }: { habit: Goal['habit']; onCha
           const on = days.includes(d);
           return (
             <Pressable key={label} style={{ flex: 1 }} onPress={() => toggle(d)} accessibilityRole="checkbox" accessibilityLabel={DAY_LONG[d]} accessibilityState={{ checked: on, disabled: full && !on }}>
-              <View style={{ height: 50, borderRadius: R.md, borderWidth: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.brand : '#fff', borderColor: on ? C.brandDark : C.line, opacity: full && !on ? 0.5 : 1 }}>
+              <View style={{ height: 50, borderRadius: R.tile, borderWidth: 2, borderBottomWidth: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.brand : '#fff', borderColor: on ? C.brandDark : C.line, opacity: full && !on ? 0.5 : 1 }}>
                 <Txt v="h3" color={on ? '#fff' : C.inkSoft} style={{ fontSize: 14 }}>{label}</Txt>
               </View>
             </Pressable>
@@ -75,7 +75,7 @@ export function DaySlotPicker({ habit, onChange }: { habit: Goal['habit']; onCha
               const on = shared === s.id;
               return (
                 <Pressable key={s.id} style={{ flex: 1 }} onPress={() => { tap(); onChange({ time: s.id, times: {} }); }} accessibilityRole="radio" accessibilityLabel={days.length > 1 ? `${s.label} for all days` : s.label} accessibilityState={{ checked: on }}>
-                  <View style={{ alignItems: 'center', gap: 2, paddingVertical: S.md, borderRadius: R.md, borderWidth: 1, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.brandTint : '#fff' }}>
+                  <View style={{ alignItems: 'center', gap: 2, paddingVertical: S.md, borderRadius: R.md, borderWidth: 2, borderBottomWidth: 4, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.brandTint : '#fff' }}>
                     <Icon name={s.icon} size={22} color={on ? C.brand : C.muted} />
                     <Txt v="h3" color={on ? C.brandDark : C.ink} style={{ fontSize: 15 }}>{s.label}</Txt>
                     <Txt v="tiny" color={C.muted}>{s.at}</Txt>
@@ -99,7 +99,7 @@ export function DaySlotPicker({ habit, onChange }: { habit: Goal['habit']; onCha
                     const on = timeFor(habit, d) === s.id;
                     return (
                       <Pressable key={s.id} style={{ flex: 1 }} onPress={() => { tap(); onChange({ times: { ...habit.times, [d]: s.id } }); }} accessibilityRole="radio" accessibilityLabel={`${DAY_LONG[d]}: ${s.label}`} accessibilityState={{ checked: on }}>
-                        <View style={{ paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: on ? '#fff' : 'transparent' }}>
+                        <View style={{ paddingVertical: 10, borderRadius: R.chip, alignItems: 'center', backgroundColor: on ? '#fff' : 'transparent' }}>
                           <Txt v="small" color={on ? C.brand : C.inkSoft} style={{ fontFamily: on ? F.black : F.bold }}>{s.label}</Txt>
                         </View>
                       </Pressable>
@@ -165,7 +165,7 @@ export function WeekBuilder(p: WeekBuilderProps) {
                   {!past && ws.length === 0 && (
                     <Pressable onPress={() => { tap(); setAdding(date); }}>
                       {({ pressed }) => (
-                        <View style={{ height: 52, borderRadius: R.md, borderWidth: 1.5, borderStyle: 'dashed', borderColor: pressed ? C.brand : preferred ? C.brandLine : C.line, backgroundColor: pressed ? C.brandTint : 'transparent', flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.md, gap: S.sm }}>
+                        <View style={{ height: 52, borderRadius: R.md, borderWidth: 2, borderStyle: 'dashed', borderColor: pressed ? C.brand : preferred ? '#FFC2A6' : C.line, backgroundColor: pressed ? C.brandTint : 'transparent', flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.md, gap: S.sm }}>
                           <Icon name="add-circle" size={22} color={preferred ? C.brand : C.lineDark} />
                           <Txt v="small" color={preferred ? C.brand : REST_COLOR} style={{ fontFamily: F.bold }}>{preferred || anyDay ? 'Add a run' : 'Rest · tap to add a run'}</Txt>
                         </View>
@@ -198,12 +198,12 @@ function BuiltRun({ w, past, flagged, openable, fixed, onRemove, onMove }: { w: 
   return (
     <Card
       onPress={openable ? () => router.push(`/workout/${w.id}`) : undefined}
-      border={done ? C.successLine : flagged ? C.warnLine : C.line}
-      color={done ? C.successTint : flagged ? C.warnTint : '#fff'}
+      border={done ? '#BBF0CF' : flagged ? '#FCD9A0' : C.line}
+      color={done ? C.successTint : flagged ? '#FFFBF2' : '#fff'}
       style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: 10, paddingHorizontal: S.md, opacity: past && !done ? 0.55 : 1 }}>
       <TypeBadge type={w.type} size={34} />
       <View style={{ flex: 1 }}>
-        <Txt v="h3" style={{ fontSize: 14, lineHeight: 20 }}>{w.title}</Txt>
+        <Txt v="h3" style={{ fontSize: 15 }}>{w.title}</Txt>
         <Txt v="tiny" color={C.muted}>
           {formatRange(w.range)}
           {w.movedFrom ? ' · moved' : ''}
@@ -219,7 +219,7 @@ function BuiltRun({ w, past, flagged, openable, fixed, onRemove, onMove }: { w: 
           {w.syncStatus === 'sent' && <Icon name="watch" size={16} color={C.muted} />}
           {onMove && !fixed && (
             <Pressable hitSlop={8} onPress={() => { tap(); onMove(w); }} accessibilityLabel="Move to another day">
-              <Icon name="calendar-outline" size={21} color={C.inkSoft} />
+              <Icon name="calendar-outline" size={21} color={C.xp} />
             </Pressable>
           )}
           {onRemove && !fixed && (
@@ -242,9 +242,9 @@ const FIX_LABEL: Record<Fix, { title: string; icon: string }> = {
 };
 
 const STATUS = {
-  ready: { icon: 'shield-checkmark', color: C.successDark, bg: C.successTint, border: C.successLine, text: 'Every safety rule holds. This week can be saved.' },
-  needs: { icon: 'construct', color: C.warnDark, bg: C.warnTint, border: C.warnLine, text: 'Almost there: this week still needs something.' },
-  broken: { icon: 'ban', color: C.dangerDark, bg: C.dangerTint, border: C.dangerLine, text: 'Something here breaks a safety rule. Use a fix below.' },
+  ready: { icon: 'shield-checkmark', color: C.successDark, bg: C.successTint, border: '#BBF0CF', text: 'Every safety rule holds. This week can be saved.' },
+  needs: { icon: 'construct', color: '#B45309', bg: C.warnTint, border: '#FCD9A0', text: 'Almost there: this week still needs something.' },
+  broken: { icon: 'ban', color: '#B91C1C', bg: '#FEECEC', border: '#FBC4C4', text: 'Something here breaks a safety rule. Use a fix below.' },
 };
 
 /** What the rules say about this week. Tap any to see why and how. */
@@ -252,16 +252,16 @@ export function Guardrails({ findings, empty, onFix }: { findings: Finding[]; em
   const [open, setOpen] = useState<string | null>(null);
   if (empty) {
     return (
-      <Card style={{ marginTop: S.lg, flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
-        <Icon name="construct" size={24} color={C.inkSoft} />
-        <Txt v="small" style={{ flex: 1 }}>Tap a day to add a run. RunnX checks each choice as you go and tells you why.</Txt>
+      <Card color={C.xpTint} border="#D6D0FF" style={{ marginTop: S.lg, flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
+        <Icon name="construct" size={24} color={C.xp} />
+        <Txt v="small" color={C.xp} style={{ flex: 1, fontFamily: F.bold }}>Tap a day to add a run. RunnX checks each choice as you go and tells you why.</Txt>
       </Card>
     );
   }
   const st = STATUS[weekStatus(findings)];
   return (
     <View style={{ marginTop: S.lg, gap: S.sm }}>
-      <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center', backgroundColor: st.bg, borderColor: st.border, borderWidth: 1, borderRadius: R.md, padding: S.md }}>
+      <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center', backgroundColor: st.bg, borderColor: st.border, borderWidth: 2, borderRadius: R.md, padding: S.md }}>
         <Icon name={st.icon} size={24} color={st.color} />
         <Txt v="small" color={st.color} style={{ flex: 1, fontFamily: F.bold }}>{findings.length === 0 ? 'A well-balanced week. Nicely built.' : st.text}</Txt>
       </View>
@@ -269,11 +269,11 @@ export function Guardrails({ findings, empty, onFix }: { findings: Finding[]; em
         const s = SEV[f.tier];
         return (
           <Pressable key={i} onPress={() => { tap(); setOpen(f.ruleId); }}>
-            <View style={{ backgroundColor: s.bg, borderColor: s.border, borderWidth: 1, borderRadius: R.md, padding: S.md, gap: 4 }}>
+            <View style={{ backgroundColor: s.bg, borderColor: s.border, borderWidth: 2, borderRadius: R.md, padding: S.md, gap: 4 }}>
               <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'flex-start' }}>
                 <Icon name={s.icon} size={20} color={s.color} />
                 <View style={{ flex: 1 }}>
-                  <Txt v="tiny" color={s.color}>{s.label}{f.kind === 'missing' ? ' · still needed' : ''}</Txt>
+                  <Txt v="tiny" color={s.color}>{s.label.toUpperCase()}{f.kind === 'missing' ? ' · STILL NEEDED' : ''}</Txt>
                   <Txt v="small" color={s.color} style={{ fontFamily: F.bold }}>{f.message}</Txt>
                 </View>
                 <Icon name="information-circle-outline" size={18} color={s.color} />
@@ -283,7 +283,7 @@ export function Guardrails({ findings, empty, onFix }: { findings: Finding[]; em
                   {f.fixes.map((fx) => (
                     <Pressable key={fx} onPress={() => { tap('success'); onFix(f, fx); }}>
                       {({ pressed }) => (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: pressed ? s.border : '#fff', borderWidth: 1, borderColor: s.border }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: pressed ? s.border : '#fff', borderWidth: 2, borderColor: s.border }}>
                           <Icon name={FIX_LABEL[fx].icon} size={14} color={s.color} />
                           <Txt v="tiny" color={s.color} style={{ fontFamily: F.black }}>
                             {fx === 'shorten' && f.maxMinutes ? `Shorten to ${f.maxMinutes} min` : FIX_LABEL[fx].title}
@@ -409,7 +409,7 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
             ))}
             {groups.map((g) => (
               <View key={g.load} style={{ gap: S.sm }}>
-                <Txt v="tiny" color={C.muted}>{LOAD_LABELS[g.load]}</Txt>
+                <Txt v="tiny" color={C.muted}>{LOAD_LABELS[g.load].toUpperCase()}</Txt>
                 {g.items.map((x) => (
                   <VariantRow key={x.id} name={x.name} summary={x.summary} xp={x.xpMultiplier} selected={chosen?.variantId === x.id} onPress={() => choose(ofVariant(x))} />
                 ))}
@@ -421,11 +421,12 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
 
       {!!judged.reason && <VerdictNote judged={judged} />}
       <View style={{ marginTop: S.md, flexDirection: 'row', gap: S.sm }}>
-        <Button title="Tweak" icon="options" variant="outline" style={{ flex: 1 }} onPress={() => setEditing(true)} />
+        <Button title="Tweak" icon="options" variant="outline" color={C.xp} style={{ flex: 1 }} onPress={() => setEditing(true)} />
         <Button
           title={judged.verdict === 'blocked' ? 'Can’t add this' : 'Add run'}
           icon="add"
           disabled={judged.verdict === 'blocked'}
+          color={C.success}
           style={{ flex: 1.4 }}
           onPress={() => { tap('success'); p.onAdd(date, type, session.range, pickOf(session)); p.onClose(); }}
         />
@@ -437,13 +438,13 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
 function VariantRow({ name, summary, selected, onPress, xp, tag }: { name: string; summary: string; selected: boolean; onPress: () => void; xp?: number; tag?: string }) {
   return (
     <Pressable onPress={onPress}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, padding: S.md, borderRadius: R.md, borderWidth: 1, borderColor: selected ? C.brand : C.line, backgroundColor: selected ? C.brandTint : '#fff' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, padding: S.md, borderRadius: R.md, borderWidth: 2, borderColor: selected ? C.brand : C.line, backgroundColor: selected ? C.brandTint : '#fff' }}>
         <Icon name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? C.brand : C.lineDark} />
         <View style={{ flex: 1 }}>
           <Txt v="h3" style={{ fontSize: 15 }}>{name}</Txt>
           <Txt v="small" color={C.inkSoft} numberOfLines={2}>{summary}</Txt>
         </View>
-        {tag && <Pill text={tag} color={C.inkSoft} tint={C.bg} />}
+        {tag && <Pill text={tag} color={C.xp} tint={C.xpTint} />}
         {!!xp && xp > 1 && <Pill text={`×${xp.toFixed(1)} XP`} color={C.xp} tint={C.xpTint} />}
       </View>
     </Pressable>

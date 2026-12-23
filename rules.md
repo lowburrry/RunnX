@@ -15,9 +15,9 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 ## Look and feel
 
 1. Keep it intuitive.
-2. Take deep inspiration from Duolingo (streaks, XP, short lessons, celebrations) and Runna (structured workouts, plan views, watch sync), plus other popular apps.
-3. The look is grown-up and warm: Inter type, white cards with a hairline edge, charcoal for the run itself, and sentence case. Orange means action. Other colours only appear when they say something (effort, XP, done, warning). Streaks, levels, protectors and rewards keep their bright colours, because they are meant to catch the eye.
-4. Use motion and animation to make the app feel alive: flame streaks, rings, confetti, haptics. Celebrations stay special.
+2. Take deep inspiration from Duolingo (streaks, XP, chunky playful UI, short lessons, celebrations) and Runna (structured workouts, plan views, watch sync), plus other popular apps.
+3. Use motion and animation to make the app feel alive: bouncy buttons, flame streaks, rings, confetti, haptics.
+4. Text is set in Inter, and corners are slightly sharper than in the first drafts. The logo keeps its own rounded lettering.
 4. **Keep the plan uncluttered.** No explanatory subtext under headings, no streak goal line and no time of day on the week view. The time of day is still chosen in onboarding and under run days, because reminders use it.
 
 ## Product principles
@@ -128,4 +128,4 @@ Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large stu
 | 2026-12-23 | Fourth draft: CompassX is dropped as a name and becomes plain RunnX. |
 | 2026-12-23 | Less text on the plan: intro, streak goal, guardrail footnote, ideas subtext and time of day are gone. |
 | 2026-12-23 | Added ideas leave the row, and ideas can be dismissed for the week they were suggested in. |
-| 2026-12-23 | Fourth draft: testers found the look slightly childish, so the app moves to a calmer, more mature design. Features, positions and special animations stay the same. |
+| 2026-12-23 | Fourth draft: testers found the look slightly childish, but after a team review the original design and colours stay. Only the font (Inter) and slightly sharper corners change. |

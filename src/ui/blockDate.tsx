@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { DAY_LETTER, addDays, fromISO, mondayOf, prettyDate, toISO } from '@/domain/dates';
 
 import { Icon, Txt, tap } from './kit';
-import { C, F, S } from './theme';
+import { C, F, R, S } from './theme';
 
 export function BlockDate({ value, onChange, today, safeFrom }: { value: string | null; onChange: (date: string) => void; today: string; safeFrom: string }) {
   const start = fromISO(value ?? safeFrom);
@@ -49,7 +49,7 @@ export function BlockDate({ value, onChange, today, safeFrom }: { value: string 
             const safe = date >= safeFrom;
             return (
               <Pressable key={date} disabled={off} style={{ flex: 1, alignItems: 'center', paddingVertical: 2 }} onPress={() => { tap(); onChange(date); }} accessibilityRole="radio" accessibilityLabel={`${prettyDate(date)} ${date.slice(0, 4)}`} accessibilityState={{ checked: on, disabled: off }}>
-                <View style={{ width: '88%', height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.flameDeep : off ? 'transparent' : safe ? C.successTint : C.warnTint }}>
+                <View style={{ width: '88%', height: 40, borderRadius: R.chip, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.flameDeep : off ? 'transparent' : safe ? C.successTint : C.warnTint }}>
                   <Txt v="small" color={on ? '#fff' : off ? C.lineDark : C.ink} style={{ fontFamily: on ? F.black : F.bold }}>{Number(date.slice(8))}</Txt>
                 </View>
               </Pressable>

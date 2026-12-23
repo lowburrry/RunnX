@@ -42,7 +42,7 @@ export default function Schedule() {
         <DaySlotPicker habit={habit} onChange={(patch) => setHabit((h) => ({ ...h, ...patch }))} />
 
         {count > 0 && (
-          <Card color={C.successTint} border={C.successLine} style={{ marginTop: S.xl, flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
+          <Card color={C.successTint} border="#BBF0CF" style={{ marginTop: S.xl, flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
             <Icon name="flag" size={22} color={C.successDark} />
             <Txt v="small" color={C.successDark} style={{ flex: 1, fontFamily: F.bold }}>
               Your goal: {count} run{count > 1 ? 's' : ''} a week{saved.days.length > 0 && count !== saved.runsPerWeek ? ', starting next week' : ''}.{canBuild ? ' Runs you’ve already planned stay where they are.' : ''}
@@ -50,8 +50,8 @@ export default function Schedule() {
           </Card>
         )}
       </ScrollView>
-      <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, borderTopWidth: 1, borderTopColor: C.line }}>
-        <Button title={count ? 'Save' : 'Pick at least one day'} disabled={count === 0} onPress={save} />
+      <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, borderTopWidth: 2, borderTopColor: C.line }}>
+        <Button title={count ? 'Save' : 'Pick at least one day'} disabled={count === 0} color={C.success} onPress={save} />
       </View>
     </SafeAreaView>
   );

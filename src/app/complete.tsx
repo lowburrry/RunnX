@@ -15,15 +15,15 @@ import { useStore, type RunResult } from '@/state/store';
 import { Appear, LevelUpScene, Medal, Scene, ShockRing, SparkBurst, XpBurst, backOut, easeOut, hump, span, useCue, useHaptic, useTimeline, xpBurstLength, type Clock } from '@/ui/celebrations';
 import { Confetti, Flame, LiveFlame } from '@/ui/graphics';
 import { Button, Card, Icon, Pill, Rise, Txt, tap } from '@/ui/kit';
-import { C, F, R, S } from '@/ui/theme';
+import { C, F, R, S, shade } from '@/ui/theme';
 
 type Stage = 'xp' | 'level' | 'week' | 'effort';
 
 const EFFORT = [
   { v: 1, icon: 'happy', label: 'Very easy', color: C.success },
-  { v: 2, icon: 'happy-outline', label: 'Easy', color: '#7A9A2E' },
+  { v: 2, icon: 'happy-outline', label: 'Easy', color: '#84CC16' },
   { v: 3, icon: 'remove-circle-outline', label: 'Steady', color: C.warn },
-  { v: 4, icon: 'sad-outline', label: 'Hard', color: '#CF5B14' },
+  { v: 4, icon: 'sad-outline', label: 'Hard', color: '#F97316' },
   { v: 5, icon: 'skull-outline', label: 'All out', color: C.danger },
 ];
 
@@ -64,8 +64,8 @@ export default function Complete() {
             </View>
           </Rise>
         </View>
-        <Button title={effort ? 'Done' : 'Skip'} color={effort ? C.brand : C.muted} onPress={() => finish(false)} />
-        <Button title="See this run" icon="stats-chart" variant="ghost" onPress={() => finish(true)} style={{ marginTop: S.sm }} />
+        <Button title={effort ? 'Done' : 'Skip'} color={effort ? C.success : C.muted} onPress={() => finish(false)} />
+        <Button title="See this run" icon="stats-chart" variant="ghost" color={C.xp} onPress={() => finish(true)} style={{ marginTop: S.sm }} />
       </View>
     </SafeAreaView>
   );
@@ -101,17 +101,17 @@ function XpStage({ res, total, partial, onNext }: { res: RunResult; total: numbe
       </Appear>
       {partial && (
         <Appear t={t} at={settled} style={{ marginTop: S.md, width: '100%' }}>
-          <Card style={{ flexDirection: 'row', gap: S.sm }}>
+          <Card color={C.successTint} border="#BBF0CF" style={{ flexDirection: 'row', gap: S.sm }}>
             <Icon name="leaf" size={20} color={C.successDark} />
-            <Txt v="small" style={{ flex: 1 }}>{partial}</Txt>
+            <Txt v="small" color={C.successDark} style={{ flex: 1, fontFamily: F.bold }}>{partial}</Txt>
           </Card>
         </Appear>
       )}
       {xp.capped && (
         <Appear t={t} at={settled} style={{ marginTop: S.md, width: '100%' }}>
-          <Card color={C.shieldTint} border={C.shieldLine} style={{ flexDirection: 'row', gap: S.sm }}>
+          <Card color={C.shieldTint} border="#B8E6FC" style={{ flexDirection: 'row', gap: S.sm }}>
             <Icon name="information-circle" size={20} color={C.shield} />
-            <Txt v="small" color={C.shieldDark} style={{ flex: 1, fontFamily: F.bold }}>You’re above your plan this week, so recovery counts too. Extra running doesn’t earn more XP.</Txt>
+            <Txt v="small" color="#0369A1" style={{ flex: 1, fontFamily: F.bold }}>You’re above your plan this week, so recovery counts too. Extra running doesn’t earn more XP.</Txt>
           </Card>
         </Appear>
       )}
@@ -159,7 +159,7 @@ function WeekStage({ res, onNext }: { res: RunResult; onNext: () => void }) {
     : `${left} more run${left > 1 ? 's' : ''} this week to ${streak > 0 ? `keep your ${streak} week streak` : 'start your streak'}.`;
 
   return (
-    <Scene timeline={timeline} button="Continue" onNext={onNext} bg="#FCF8F3" backdrop={justKept && !reduced ? <KeptConfetti t={t} /> : undefined}>
+    <Scene timeline={timeline} button="Continue" onNext={onNext} bg="#FFFAF4" backdrop={justKept && !reduced ? <KeptConfetti t={t} /> : undefined}>
       <View style={{ width: FLAME, height: FLAME }}>
         <Animated.View style={cold}><Flame size={FLAME} lit={false} /></Animated.View>
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 34, height: 0, alignItems: 'center', justifyContent: 'center' }}>
@@ -170,7 +170,7 @@ function WeekStage({ res, onNext }: { res: RunResult; onNext: () => void }) {
         </Animated.View>
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: 34, height: 0, alignItems: 'center', justifyContent: 'center' }}>
           <Animated.View style={[{ position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: '#FFF1C2' }, flash]} />
-          <SparkBurst t={t} at={STRIKE} count={justKept ? 18 : 10} radius={justKept ? 180 : 110} colors={[C.star, C.flame, C.flameDeep]} size={9} />
+          <SparkBurst t={t} at={STRIKE} count={justKept ? 18 : 10} radius={justKept ? 180 : 110} colors={['#FFC800', C.flame, C.flameDeep]} size={9} />
           {[4, 3, 2, 1, 0].map((n) => <FlyingSpark key={n} n={n} t={t} />)}
         </View>
       </View>
@@ -244,7 +244,7 @@ function Roller({ t, from, to }: { t: Clock; from: number; to: number }) {
 function RunDot({ t, state }: { t: Clock; state: 'done' | 'new' | 'open' }) {
   const fill = useAnimatedStyle(() => ({ transform: [{ scale: state === 'done' ? 1 : state === 'new' ? backOut(span(t.value, TICK - 150, TICK + 250), 2.6) : 0 }] }));
   return (
-    <View style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 3, borderColor: '#EADFD3', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 3, borderColor: '#F3E3D3', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
       <Animated.View style={[{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.flame, alignItems: 'center', justifyContent: 'center' }, fill]}>
         <Icon name="checkmark" size={22} color="#fff" />
       </Animated.View>
@@ -263,7 +263,7 @@ function EffortFace({ icon, label, color, selected, onPress }: { icon: string; l
         onPress();
       }}
       style={{ alignItems: 'center', gap: 6 }}>
-      <Animated.View style={[{ width: 58, height: 58, borderRadius: R.lg, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: selected ? color : C.line, backgroundColor: selected ? color + '1A' : '#fff' }, anim]}>
+      <Animated.View style={[{ width: 58, height: 58, borderRadius: R.block, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderBottomWidth: 4, borderColor: selected ? color : C.line, borderBottomColor: selected ? shade(color, 0.2) : C.lineDark, backgroundColor: selected ? color + '1A' : '#fff' }, anim]}>
         <Icon name={icon} size={30} color={selected ? color : C.muted} />
       </Animated.View>
       <Txt v="tiny" color={selected ? color : C.muted}>{label}</Txt>

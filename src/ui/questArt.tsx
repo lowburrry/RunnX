@@ -10,14 +10,14 @@ import type { WorkoutType } from '@/domain/types';
 
 import { Flame, PopBadge, Shield, TypeBadge } from './graphics';
 import { Icon, Pill, Rise, Txt } from './kit';
-import { C, F, R, S } from './theme';
+import { C, F, R, S, shade } from './theme';
 
-const LOAD_COLORS = [C.success, C.info, C.warn, '#CF5B14', '#B3263F'];
+const LOAD_COLORS = ['#22C55E', '#3B82F6', '#F59E0B', '#F97316', '#E11D48'];
 const FACES = [
   { icon: 'happy', color: C.success },
-  { icon: 'happy-outline', color: '#7A9A2E' },
+  { icon: 'happy-outline', color: '#84CC16' },
   { icon: 'remove-circle-outline', color: C.warn },
-  { icon: 'sad-outline', color: '#CF5B14' },
+  { icon: 'sad-outline', color: '#F97316' },
   { icon: 'skull-outline', color: C.danger },
 ];
 
@@ -54,7 +54,7 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
           {[1, 2, 3, 4, 5].map((n) => (
             <Rise key={n} delay={n * 120} style={{ alignItems: 'center', gap: 4 }}>
               <Txt v="h3" color={C.flameDeep}>×1.{n}</Txt>
-              <View style={{ width: 46, height: 28 + n * 26, borderRadius: R.sm, backgroundColor: C.flame }} />
+              <View style={{ width: 46, height: 28 + n * 26, borderRadius: 12, backgroundColor: C.flame, borderBottomWidth: 4, borderBottomColor: C.flameDeep }} />
               <Txt v="tiny" color={C.inkSoft}>{n * 4} wks</Txt>
             </Rise>
           ))}
@@ -113,7 +113,7 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
     case 'custom-0':
       return (
         <View style={{ alignItems: 'center', gap: S.xl }}>
-          <Bars heights={[40, 110, 50, 110, 50, 110, 40]} colors={[C.lineDark, C.xp, C.lineDark, C.xp, C.lineDark, C.xp, C.lineDark]} width={26} />
+          <Bars heights={[40, 110, 50, 110, 50, 110, 40]} colors={['#CBD5E1', C.xp, '#CBD5E1', C.xp, '#CBD5E1', C.xp, '#CBD5E1']} width={26} />
           <Rise delay={700}><Round size={44} color={C.success} icon="add" /></Rise>
         </View>
       );
@@ -137,8 +137,8 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
       return (
         <View style={{ alignItems: 'center' }}>
           <View style={{ width: 70, height: 36, backgroundColor: C.lineDark, borderTopLeftRadius: 14, borderTopRightRadius: 14 }} />
-          <View style={{ width: 130, height: 150, borderRadius: 36, backgroundColor: C.night, borderWidth: 5, borderColor: C.nightLine, alignItems: 'center', justifyContent: 'center', gap: S.sm }}>
-            <Icon name="unlink" size={36} color={C.nightMuted} />
+          <View style={{ width: 130, height: 150, borderRadius: 36, backgroundColor: C.night, borderWidth: 5, borderColor: '#4B4870', alignItems: 'center', justifyContent: 'center', gap: S.sm }}>
+            <Icon name="unlink" size={36} color="#A5A3C8" />
             <Txt v="small" color="#fff">Not connected</Txt>
           </View>
           <View style={{ width: 70, height: 36, backgroundColor: C.lineDark, borderBottomLeftRadius: 14, borderBottomRightRadius: 14 }} />
@@ -158,7 +158,7 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
     case 'ability-0':
       return (
         <View style={{ gap: S.md, alignSelf: 'stretch' }}>
-          {[['5K', '28:10', C.flame], ['10K', '58:40', C.info], ['Half', '2:09', C.xp]].map(([label, time, tint], k) => (
+          {[['5K', '28:10', C.flame], ['10K', '58:40', '#3B82F6'], ['Half', '2:09', C.xp]].map(([label, time, tint], k) => (
             <Row key={label} delay={k * 160}>
               <Pill icon="flag" text={label} color={tint} tint={tint + '1F'} style={{ alignSelf: 'center' }} />
               <Txt v="h2" style={{ flex: 1, textAlign: 'right', fontFamily: F.black }}>{time}</Txt>
@@ -169,7 +169,7 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
     case 'ability-1':
       return (
         <View style={{ alignItems: 'center', gap: S.lg }}>
-          <Bars heights={[50, 66, 58, 84, 98, 90, 122, 146]} colors={[C.xpLine, C.xpLine, C.xpLine, C.xpLine, '#A79DD8', '#A79DD8', '#8073C8', C.xp]} width={26} />
+          <Bars heights={[50, 66, 58, 84, 98, 90, 122, 146]} colors={['#C9C1FF', '#C9C1FF', '#C9C1FF', '#C9C1FF', '#A89CF7', '#A89CF7', '#8B7CF6', C.xp]} width={26} />
           <Rise delay={800}><Pill icon="trending-up" text="Getting fitter" color={C.xp} tint="#fff" /></Rise>
         </View>
       );
@@ -177,7 +177,7 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
       return (
         <View style={{ gap: S.md, alignSelf: 'stretch' }}>
           <FieldRow icon="map" label="Distance" value="5 km" tint={C.brand} />
-          <FieldRow icon="time" label="Time" value="32 min" tint={C.info} delay={160} />
+          <FieldRow icon="time" label="Time" value="32 min" tint="#3B82F6" delay={160} />
           <Rise delay={420} style={{ alignItems: 'center', marginTop: S.sm }}><Round size={52} color={C.success} icon="checkmark" /></Rise>
         </View>
       );
@@ -259,7 +259,7 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
     case 'block-1':
       return (
         <View style={{ alignItems: 'center', gap: S.md }}>
-          <Bars heights={[70, 88, 104, 62, 112, 130, 146, 84]} colors={[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (n % 4 === 3 ? C.success : '#A9C1E3'))} width={28} />
+          <Bars heights={[70, 88, 104, 62, 112, 130, 146, 84]} colors={[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (n % 4 === 3 ? C.success : '#93C5FD'))} width={28} />
           <Rise delay={800}><Pill icon="leaf" text="Lighter weeks" color={C.successDark} tint="#fff" /></Rise>
         </View>
       );
@@ -283,7 +283,7 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
     case 'contacts-0':
       return (
         <View style={{ gap: S.sm, alignSelf: 'stretch' }}>
-          {[['Mia', C.shield, true], ['Jon', C.success, false], ['Priya', '#AF3468', false]].map(([name, tint, added], k) => (
+          {[['Mia', C.shield, true], ['Jon', C.success, false], ['Priya', '#EC4899', false]].map(([name, tint, added], k) => (
             <Row key={String(name)} delay={k * 150}>
               <Face letter={String(name)[0]} color={String(tint)} size={40} />
               <Txt v="h3" style={{ flex: 1 }}>{name}</Txt>
@@ -351,12 +351,12 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
     case 'install-0':
       return (
         <Rise>
-          <View style={{ width: 158, padding: S.lg, paddingVertical: S.xl, borderRadius: 30, backgroundColor: C.night, borderWidth: 5, borderColor: C.nightLine, flexDirection: 'row', flexWrap: 'wrap', gap: S.md, justifyContent: 'center' }}>
+          <View style={{ width: 158, padding: S.lg, paddingVertical: S.xl, borderRadius: 30, backgroundColor: C.night, borderWidth: 5, borderColor: '#4B4870', flexDirection: 'row', flexWrap: 'wrap', gap: S.md, justifyContent: 'center' }}>
             {Array.from({ length: 9 }, (_, k) =>
               k === 4 ? (
                 <PopBadge key={k} icon="flame" color={C.brand} size={34} delay={500} />
               ) : (
-                <View key={k} style={{ width: 28, height: 34, borderRadius: 9, backgroundColor: C.nightLine }} />
+                <View key={k} style={{ width: 28, height: 34, borderRadius: 9, backgroundColor: '#34315A' }} />
               ),
             )}
           </View>
@@ -377,7 +377,7 @@ export function QuestArt({ id, step, icon, color }: { id: string; step: number; 
 
 function Round({ size, color, icon, fg = '#fff', square }: { size: number; color: string; icon: string; fg?: string; square?: boolean }) {
   return (
-    <View style={{ width: size, height: size, borderRadius: square ? size * 0.24 : size / 2, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: square ? size * 0.3 : size / 2, backgroundColor: color, borderBottomWidth: 3, borderBottomColor: color === '#fff' ? C.line : shade(color, 0.2), alignItems: 'center', justifyContent: 'center' }}>
       <Icon name={icon} size={size * 0.55} color={fg} />
     </View>
   );
@@ -391,7 +391,7 @@ function DayRow({ picked, blocked = [], color }: { picked: number[]; blocked?: n
         const off = blocked.includes(d);
         return (
           <Rise key={d} delay={d * 70}>
-            <View style={{ width: 36, height: 62, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: on ? color : off ? C.line : '#fff', borderWidth: 1, borderColor: on ? color : C.line }}>
+            <View style={{ width: 36, height: 62, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: on ? color : off ? C.line : '#fff', borderBottomWidth: 4, borderBottomColor: on ? shade(color, 0.2) : C.lineDark }}>
               <Txt v="h3" color={on ? '#fff' : off ? C.muted : C.inkSoft}>{l}</Txt>
               <Icon name={on ? 'checkmark' : off ? 'lock-closed' : 'ellipse-outline'} size={14} color={on ? '#fff' : off ? C.muted : C.lineDark} />
             </View>
@@ -418,7 +418,7 @@ function DaySlot({ day, type, ghost, delay = 0 }: { day: string; type?: WorkoutT
   const empty = !type;
   return (
     <Rise delay={delay}>
-      <View style={{ width: 88, height: 130, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', gap: S.sm, backgroundColor: empty ? 'transparent' : '#fff', borderWidth: 1.5, borderStyle: empty ? 'dashed' : 'solid', borderColor: empty ? C.lineDark : CATALOG[type].color }}>
+      <View style={{ width: 88, height: 130, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', gap: S.sm, backgroundColor: empty ? 'transparent' : '#fff', borderWidth: 3, borderStyle: empty ? 'dashed' : 'solid', borderColor: empty ? C.lineDark : CATALOG[type].color }}>
         <Txt v="label" color={C.inkSoft}>{day}</Txt>
         {type ? <TypeBadge type={type} size={46} /> : <Icon name={ghost ? 'ellipsis-horizontal' : 'add-circle'} size={46} color={ghost ? C.lineDark : C.success} />}
         <Txt v="tiny" color={C.muted}>{type ? CATALOG[type].short : ghost ? 'Free' : 'Add'}</Txt>
@@ -444,7 +444,7 @@ function Bars({ heights, colors, width = 44 }: { heights: number[]; colors: stri
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
       {heights.map((h, k) => (
         <Rise key={k} delay={k * 90}>
-          <View style={{ width, height: h, borderRadius: R.sm, backgroundColor: colors[k] }} />
+          <View style={{ width, height: h, borderRadius: 10, backgroundColor: colors[k], borderBottomWidth: 4, borderBottomColor: shade(colors[k], 0.18) }} />
         </Rise>
       ))}
     </View>
@@ -500,7 +500,7 @@ function WorkoutTile({ type, title, bars, badge, delay }: { type: WorkoutType; t
       <View style={{ flex: 1, gap: 6 }}>
         <Txt v="h3">{title}</Txt>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 44 }}>
-          {bars.map((h, k) => <View key={k} style={{ flex: 1, height: h, borderRadius: 4, backgroundColor: h > 30 ? CATALOG[type].color : C.lineDark }} />)}
+          {bars.map((h, k) => <View key={k} style={{ flex: 1, height: h, borderRadius: 4, backgroundColor: h > 30 ? CATALOG[type].color : '#CBD5E1' }} />)}
         </View>
       </View>
       <Icon name={badge} size={26} color={CATALOG[type].color} />
@@ -509,10 +509,10 @@ function WorkoutTile({ type, title, bars, badge, delay }: { type: WorkoutType; t
 }
 
 const PHASES = [
-  { label: 'Base', color: C.success, weeks: 4, height: 74 },
-  { label: 'Build', color: C.info, weeks: 4, height: 116 },
-  { label: 'Peak', color: '#CF5B14', weeks: 3, height: 156 },
-  { label: 'Taper', color: C.xp, weeks: 2, height: 62 },
+  { label: 'Base', color: '#22C55E', weeks: 4, height: 74 },
+  { label: 'Build', color: '#3B82F6', weeks: 4, height: 116 },
+  { label: 'Peak', color: '#F97316', weeks: 3, height: 156 },
+  { label: 'Taper', color: '#A855F7', weeks: 2, height: 62 },
 ];
 
 function Phases({ tall }: { tall?: boolean }) {
@@ -520,7 +520,7 @@ function Phases({ tall }: { tall?: boolean }) {
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, alignSelf: 'stretch' }}>
       {PHASES.map((p, k) => (
         <Rise key={p.label} delay={k * 150} style={{ flex: p.weeks }}>
-          <View style={{ height: tall ? p.height : 44, borderRadius: R.sm, backgroundColor: p.color, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ height: tall ? p.height : 44, borderRadius: 12, backgroundColor: p.color, borderBottomWidth: 4, borderBottomColor: shade(p.color, 0.2), alignItems: 'center', justifyContent: 'center' }}>
             <Txt v="tiny" color="#fff" numberOfLines={1} style={{ fontSize: 12 }}>{p.label}</Txt>
           </View>
         </Rise>
@@ -543,8 +543,8 @@ function Month() {
               const ran = RAN.includes(n);
               const planned = PLANNED.includes(n);
               return (
-                <View key={d} style={{ width: 32, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: ran ? C.flame : planned ? C.infoTint : C.bg }}>
-                  {ran ? <Icon name="checkmark" size={18} color="#fff" /> : <Txt v="tiny" color={planned ? C.info : C.muted}>{n + 1}</Txt>}
+                <View key={d} style={{ width: 32, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: ran ? C.flame : planned ? '#DBEAFE' : C.bg }}>
+                  {ran ? <Icon name="checkmark" size={18} color="#fff" /> : <Txt v="tiny" color={planned ? '#3B82F6' : C.muted}>{n + 1}</Txt>}
                 </View>
               );
             })}

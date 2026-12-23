@@ -24,11 +24,11 @@ import { turnOffReminders, turnOnReminders, useReminders, type ReminderStatus } 
 import { useStore, type OnboardingAnswers } from '@/state/store';
 import { CloseButton } from '@/ui/chrome';
 import { PopBadge } from '@/ui/graphics';
-import { LOGO_ORANGE, LogoX } from '@/ui/logo';
 import { InstallGuide, InstallSteps } from '@/ui/installGuide';
 import { Button, Card, Chip, Icon, OptionCard, ProgressBar, Rise, Txt, tap } from '@/ui/kit';
 import { NudgeInfo, RunningFlame } from '@/ui/reminders';
 import { RuleInfo } from '@/ui/ruleInfo';
+import { LogoName, LogoX } from '@/ui/logo';
 import { C, F, R, S } from '@/ui/theme';
 
 type StepId = 'welcome' | 'home' | 'name' | 'why' | 'where' | 'detail' | 'level' | 'injury' | 'days' | 'race' | 'plan' | 'watch' | 'reminders';
@@ -54,8 +54,8 @@ const LONGEST: { km: number; label: string }[] = [
 ];
 const MODE_INFO: Record<RunnerMode, { title: string; icon: string; color: string; line: string }> = {
   beginner: { title: 'Beginner', icon: 'footsteps', color: C.success, line: 'A weekly run count, run/walk welcome. New kinds of runs unlock as you level up.' },
-  improver: { title: 'Improver', icon: 'walk', color: C.info, line: 'You build your weeks with RunnX checking them. Harder sessions unlock step by step.' },
-  'self-planner': { title: 'Self-planner', icon: 'rocket', color: C.brand, line: 'Everything unlocked: full blocks, phases and the whole workout catalog.' },
+  improver: { title: 'Improver', icon: 'walk', color: '#3B82F6', line: 'You build your weeks with RunnX checking them. Harder sessions unlock step by step.' },
+  'self-planner': { title: 'Self-planner', icon: 'rocket', color: C.xp, line: 'Everything unlocked: full blocks, phases and the whole workout catalog.' },
 };
 
 const DISTANCES: { id: RaceDistance; label: string }[] = [
@@ -74,10 +74,10 @@ function Coach({ text }: { text: string }) {
   const anim = useAnimatedStyle(() => ({ transform: [{ translateY: bob.value }] }));
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: S.md, marginBottom: S.xl }}>
-      <Animated.View style={[{ width: 52, height: 52, borderRadius: 16, backgroundColor: LOGO_ORANGE, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }], borderBottomWidth: 4, borderBottomColor: '#E0521A' }, anim]}>
+      <Animated.View style={[{ width: 52, height: 52, borderRadius: 16, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }], borderBottomWidth: 4, borderBottomColor: C.brandDark }, anim]}>
         <LogoX size={28} />
       </Animated.View>
-      <View style={{ flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: C.line, borderRadius: R.lg, borderBottomLeftRadius: 4, padding: S.md }}>
+      <View style={{ flex: 1, backgroundColor: '#fff', borderWidth: 2, borderColor: C.line, borderRadius: R.lg, borderBottomLeftRadius: 4, padding: S.md }}>
         <Txt v="h3">{text}</Txt>
       </View>
     </View>
@@ -87,9 +87,9 @@ function Coach({ text }: { text: string }) {
 function Teach({ text }: { text: string }) {
   return (
     <Rise delay={120} style={{ marginTop: S.lg }}>
-      <View style={{ flexDirection: 'row', gap: S.md, borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: S.md, alignItems: 'center' }}>
-        <Icon name="bulb-outline" size={20} color={C.inkSoft} />
-        <Txt v="small" color={C.inkSoft} style={{ flex: 1 }}>{text}</Txt>
+      <View style={{ flexDirection: 'row', gap: S.sm, backgroundColor: C.successTint, borderRadius: R.md, padding: S.md, alignItems: 'center' }}>
+        <Icon name="bulb" size={20} color={C.successDark} />
+        <Txt v="small" color={C.successDark} style={{ flex: 1, fontFamily: F.bold }}>{text}</Txt>
       </View>
     </Rise>
   );
@@ -232,7 +232,7 @@ export default function Onboarding() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingHorizontal: S.lg, paddingTop: S.md }}>
               <CloseButton icon="arrow-back" onPress={back} />
               <View style={{ flex: 1 }}>
-                <ProgressBar value={i / (steps.length - 1)} color={C.brand} height={8} />
+                <ProgressBar value={i / (steps.length - 1)} color={C.brand} height={16} />
               </View>
             </View>
           )}
@@ -266,7 +266,7 @@ export default function Onboarding() {
                   placeholder="Your first name"
                   placeholderTextColor={C.muted}
                   onSubmitEditing={() => valid.name && next()}
-                  style={{ fontFamily: F.bold, fontSize: 22, color: C.ink, backgroundColor: '#fff', borderWidth: 1, borderColor: C.line, borderRadius: R.lg, padding: S.lg }}
+                  style={{ fontFamily: F.heavy, fontSize: 22, color: C.ink, backgroundColor: '#fff', borderWidth: 2, borderBottomWidth: 4, borderColor: C.line, borderRadius: R.lg, padding: S.lg }}
                 />
               </Rise>
             )}
@@ -293,14 +293,14 @@ export default function Onboarding() {
                 <Coach text="Over the last month, how far do you run in a typical week?" />
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
                   {WEEKLY.map((o) => (
-                    <Chip key={o.km} label={o.label} selected={weeklyKm === o.km} onPress={() => { setWeeklyKm(o.km); if (o.km === 0) setRunsNow(0); }} />
+                    <Chip key={o.km} label={o.label} selected={weeklyKm === o.km} onPress={() => { setWeeklyKm(o.km); if (o.km === 0) setRunsNow(0); }} color="#3B82F6" />
                   ))}
                 </View>
                 <Txt v="label" color={C.muted} style={{ marginTop: S.xl, marginBottom: S.sm }}>And how many runs a week?</Txt>
                 <View style={{ flexDirection: 'row', gap: S.sm, justifyContent: 'space-between' }}>
                   {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => (
                     <View key={n} style={{ flex: 1 }}>
-                      <Chip label={n === 7 ? '7+' : `${n}`} selected={runsNow === n} onPress={() => setRunsNow(n)} />
+                      <Chip label={n === 7 ? '7+' : `${n}`} selected={runsNow === n} onPress={() => setRunsNow(n)} color="#3B82F6" />
                     </View>
                   ))}
                 </View>
@@ -314,8 +314,8 @@ export default function Onboarding() {
                   <>
                     <Coach text="Can you run for 30 minutes without stopping?" />
                     <View style={{ gap: S.md }}>
-                      <OptionCard selected={can30 === true} onPress={() => setCan30(true)} title="Yes" icon="checkmark-circle" />
-                      <OptionCard selected={can30 === false} onPress={() => setCan30(false)} title="Not yet" subtitle="We'll start with run/walk" icon="walk" />
+                      <OptionCard selected={can30 === true} onPress={() => setCan30(true)} title="Yes" icon="checkmark-circle" color={C.success} />
+                      <OptionCard selected={can30 === false} onPress={() => setCan30(false)} title="Not yet" subtitle="We'll start with run/walk" icon="walk" color={C.success} />
                     </View>
                     {can30 === false && <Teach text="Walking breaks aren't cheating. They are how almost every runner starts." />}
                   </>
@@ -324,7 +324,7 @@ export default function Onboarding() {
                     <Coach text="What's your longest run in the last month?" />
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
                       {LONGEST.map((o) => (
-                        <Chip key={o.km} label={o.label} selected={longest === o.km} onPress={() => setLongest(o.km)} />
+                        <Chip key={o.km} label={o.label} selected={longest === o.km} onPress={() => setLongest(o.km)} color="#3B82F6" />
                       ))}
                     </View>
                     <Teach text="Your longest recent run sets a safe ceiling: no run more than about 10% longer for now." />
@@ -363,8 +363,8 @@ export default function Onboarding() {
               <Rise>
                 <Coach text="Any injury or health concern right now?" />
                 <View style={{ gap: S.md }}>
-                  <OptionCard selected={injury === false} onPress={() => setInjury(false)} title="No, all good" icon="happy" />
-                  <OptionCard selected={injury === true} onPress={() => setInjury(true)} title="Yes, something's niggling" icon="bandage" />
+                  <OptionCard selected={injury === false} onPress={() => setInjury(false)} title="No, all good" icon="happy" color={C.success} />
+                  <OptionCard selected={injury === true} onPress={() => setInjury(true)} title="Yes, something's niggling" icon="bandage" color={C.warn} />
                 </View>
                 {injury && <Teach text="If running hurts, rest it and have it checked. You can pause your streak in the app without losing it." />}
               </Rise>
@@ -401,19 +401,19 @@ export default function Onboarding() {
                 <Coach text="Are you training towards something?" />
                 <View style={{ gap: S.md }}>
                   <OptionCard selected={raceKind === 'none'} onPress={() => setRaceKind('none')} title="Just the habit for now" icon="leaf" compact />
-                  <OptionCard selected={raceKind === 'race'} onPress={() => setRaceKind('race')} title="A race" icon="trophy" compact />
-                  <OptionCard selected={raceKind === 'timetrial'} onPress={() => setRaceKind('timetrial')} title="A time trial on my own" icon="stopwatch" compact />
+                  <OptionCard selected={raceKind === 'race'} onPress={() => setRaceKind('race')} title="A race" icon="trophy" compact color={C.flame} />
+                  <OptionCard selected={raceKind === 'timetrial'} onPress={() => setRaceKind('timetrial')} title="A time trial on my own" icon="stopwatch" compact color={C.xp} />
                 </View>
                 {raceKind && raceKind !== 'none' && (
                   <Rise style={{ marginTop: S.xl, gap: S.md }}>
                     <View style={{ flexDirection: 'row', gap: S.sm }}>
                       {DISTANCES.map((d) => (
-                        <Chip key={d.id} label={d.label} selected={distance === d.id} onPress={() => { setDistance(d.id); setWeeksOut((w) => Math.max(w, MIN_BLOCK_WEEKS[d.id])); }} />
+                        <Chip key={d.id} label={d.label} selected={distance === d.id} onPress={() => { setDistance(d.id); setWeeksOut((w) => Math.max(w, MIN_BLOCK_WEEKS[d.id])); }} color={C.flame} />
                       ))}
                     </View>
                     <View style={{ flexDirection: 'row', gap: S.sm }}>
                       {[6, 8, 10, 12, 14, 16].filter((w) => w >= MIN_BLOCK_WEEKS[distance]).map((w) => (
-                        <Chip key={w} label={`${w} wks`} selected={weeksOut === w} onPress={() => setWeeksOut(w)} />
+                        <Chip key={w} label={`${w} wks`} selected={weeksOut === w} onPress={() => setWeeksOut(w)} color={C.flame} />
                       ))}
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -423,12 +423,12 @@ export default function Onboarding() {
                       <RuleInfo id="C2" />
                     </View>
                     {tooBig && (
-                      <Card color={C.warnTint} border={C.warnLine}>
-                        <Txt v="h3" color={C.warnDark}>Let’s be honest with each other</Txt>
-                        <Txt v="small" color={C.warnDark} style={{ marginVertical: 6 }}>
+                      <Card color={C.warnTint} border="#FCD9A0">
+                        <Txt v="h3" color="#92400E">Let’s be honest with each other</Txt>
+                        <Txt v="small" color="#92400E" style={{ marginVertical: 6 }}>
                           Going from not running to a {distance === 'half' ? 'half marathon' : 'marathon'} in {weeksOut} weeks is a big jump, and a common way to get hurt. A 5K first is a great Challenge.
                         </Txt>
-                        <Button title="Switch to 5K" size="md" onPress={() => { setDistance('5k'); setWeeksOut((w) => Math.max(w, 6)); }} />
+                        <Button title="Switch to 5K" size="md" color={C.warn} onPress={() => { setDistance('5k'); setWeeksOut((w) => Math.max(w, 6)); }} />
                       </Card>
                     )}
                   </Rise>
@@ -457,35 +457,35 @@ export default function Onboarding() {
             {step === 'reminders' && <NudgeAsk status={nudges} example={nudgeExample} simple={simple} />}
           </ScrollView>
 
-          <View style={{ padding: S.lg, gap: S.sm, borderTopWidth: step === 'welcome' ? 0 : 1, borderTopColor: C.line }}>
+          <View style={{ padding: S.lg, gap: S.sm, borderTopWidth: step === 'welcome' ? 0 : 2, borderTopColor: C.line }}>
             {step === 'welcome' ? (
               <>
-                <Button title="Get started" color="#FFFFFF" textColor={C.brandDark} onPress={next} />
+                <Button title="Get started" color="#FFFFFF" textColor={C.brand} onPress={next} />
                 {supabase && <Button title="I already have an account" variant="ghost" color="#fff" onPress={() => router.push('/account')} />}
                 {!iPhoneTab && <InstallGuide onBrand />}
               </>
             ) : step === 'home' ? (
               <>
-                {!addedHome && <Button title="I’ve added it" onPress={() => setAddedHome(true)} />}
+                {!addedHome && <Button title="I’ve added it" color={C.success} onPress={() => setAddedHome(true)} />}
                 <Button title="Carry on here instead" variant="ghost" color={C.inkSoft} onPress={next} />
               </>
             ) : step === 'reminders' ? (
               nudges === 'needs-install' ? (
                 <>
-                  {!!supabase && <Button title="Create an account" onPress={() => { toAccount.current = true; finish(false); }} />}
+                  {!!supabase && <Button title="Create an account" color={C.xp} onPress={() => { toAccount.current = true; finish(false); }} />}
                   <Button title="Not now" variant="ghost" color={C.inkSoft} onPress={() => finish(false)} />
                 </>
               ) : nudges === 'blocked' || nudges === 'unsupported' || nudges === 'offline' ? (
-                <Button title="Let’s go" onPress={() => finish(false)} />
+                <Button title="Let’s go" color={C.success} onPress={() => finish(false)} />
               ) : (
                 <>
-                  <Button title={asking ? 'One moment…' : nudges === 'not-connected' ? 'Yes, when it’s ready' : 'Yes, nudge me'} disabled={asking || nudges === 'checking'} onPress={sayYes} />
+                  <Button title={asking ? 'One moment…' : nudges === 'not-connected' ? 'Yes, when it’s ready' : 'Yes, nudge me'} disabled={asking || nudges === 'checking'} color={C.xp} onPress={sayYes} />
                   <Button title="Not now" variant="ghost" color={C.inkSoft} onPress={() => { turnOffReminders(); finish(false); }} />
                 </>
               )
             ) : (
               <>
-                <Button title={step === 'plan' ? (simple ? "Let's go" : 'Done planning') : 'Continue'} disabled={!valid[step]} onPress={next} />
+                <Button title={step === 'plan' ? (simple ? "Let's go" : 'Done planning') : 'Continue'} disabled={!valid[step]} color={C.success} onPress={next} />
                 {skipQuest && (
                   <View>
                     <Button title="Skip for now" variant="ghost" color={C.inkSoft} onPress={next} />
@@ -512,11 +512,11 @@ function Welcome() {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: S.xl }}>
       <Animated.View style={[{ width: 140, height: 140, borderRadius: 40, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderBottomWidth: 8, borderBottomColor: '#FFD2BD' }, logo]}>
-        <LogoX size={84} color={LOGO_ORANGE} />
+        <LogoX size={84} color={C.brand} />
       </Animated.View>
       <Rise delay={250}>
-        <Txt v="display" color="#fff" center>RunnX</Txt>
-        <Txt v="h3" color="#FFE6DB" center style={{ marginTop: S.sm }}>Consistency outlives talent.</Txt>
+        <View style={{ alignItems: 'center' }}><LogoName size={40} lineHeight={44} spacing={-0.5} /></View>
+        <Txt v="h3" color="#FFE3D6" center style={{ marginTop: S.sm }}>Consistency outlives talent.</Txt>
       </Rise>
     </View>
   );
@@ -562,14 +562,14 @@ function GoalReveal({ runs }: { runs: number }) {
       <View style={{ flexDirection: 'row', gap: S.md, marginTop: S.xl, flexWrap: 'wrap', justifyContent: 'center' }}>
         {Array.from({ length: runs }, (_, k) => (
           <Rise key={k} delay={200 + k * 120}>
-            <View style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderStyle: 'dashed', borderColor: C.flame, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brandTint }}>
+            <View style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 3, borderStyle: 'dashed', borderColor: C.flame, alignItems: 'center', justifyContent: 'center', backgroundColor: C.brandTint }}>
               <Icon name="footsteps" size={26} color={C.flame} />
             </View>
           </Rise>
         ))}
       </View>
       <Rise delay={300 + runs * 120} style={{ marginTop: S.xl, width: '100%' }}>
-        <Card>
+        <Card color={C.xpTint} border="#D6D0FF">
           <Txt v="h3" color={C.xp}>As you level up</Txt>
           <Txt v="small" color={C.inkSoft}>You’ll learn to build your own weeks, then unlock new kinds of runs. Challenges are there whenever you want to step up.</Txt>
         </Card>
@@ -581,7 +581,7 @@ function GoalReveal({ runs }: { runs: number }) {
 function Pill2({ label, value }: { label: string; value: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: '#fff', borderRadius: R.md, padding: S.sm, alignItems: 'center' }}>
-      <Txt v="tiny" color={C.muted}>{label}</Txt>
+      <Txt v="tiny" color={C.muted}>{label.toUpperCase()}</Txt>
       <Txt v="h3">{value}</Txt>
     </View>
   );
@@ -622,7 +622,7 @@ function FirstWeek({ sizing, goal, firstWeek, onChange }: { sizing: Sizing; goal
             const from = addDays(start, w * 7);
             return (
               <Pressable key={w} style={{ flex: 1 }} onPress={() => { tap(); setWeek(w); }} accessibilityRole="tab" accessibilityState={{ selected: week === w }}>
-                <View style={{ paddingVertical: S.sm, borderRadius: 12, alignItems: 'center', gap: 2, backgroundColor: week === w ? '#fff' : 'transparent' }}>
+                <View style={{ paddingVertical: S.sm, borderRadius: R.chip, alignItems: 'center', gap: 2, backgroundColor: week === w ? '#fff' : 'transparent' }}>
                   <Txt v="label" color={week === w ? C.ink : C.inkSoft}>{w === 0 ? 'This week' : 'Next week'}</Txt>
                   <Txt v="tiny" color={count ? C.brand : C.inkSoft}>{count ? `${count} run${count > 1 ? 's' : ''}` : `${prettyDate(from)} – ${prettyDate(addDays(from, 6))}`}</Txt>
                 </View>
@@ -631,9 +631,9 @@ function FirstWeek({ sizing, goal, firstWeek, onChange }: { sizing: Sizing; goal
           })}
         </View>}
         {late && (
-          <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', backgroundColor: C.infoTint, borderRadius: R.md, padding: S.md, marginBottom: S.lg }}>
-            <Icon name="calendar" size={20} color={C.info} />
-            <Txt v="small" style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', backgroundColor: C.xpTint, borderRadius: R.md, padding: S.md, marginBottom: S.lg }}>
+            <Icon name="calendar" size={20} color={C.xp} />
+            <Txt v="small" color={C.xp} style={{ flex: 1, fontFamily: F.bold }}>
               {week === 1
                 ? `${daysLeft === 1 ? 'Today is the last day of this week' : `Only ${daysLeft} days left this week`}, so we start with next week. Want to run before then? Switch to This week and plan both.`
                 : `${daysLeft === 1 ? 'Just today is left' : `${daysLeft} days left`} this week. Add a run if you like, then plan next week too.`}

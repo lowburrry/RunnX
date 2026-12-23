@@ -112,7 +112,7 @@ function AddFlow({ start, onClose }: { start: Session; onClose: () => void }) {
               else if (landed) router.push(`/workout/${landed.id}`);
             }}
           />
-          <Button title="Add another" icon="add" variant="ghost" onPress={onClose} />
+          <Button title="Add another" icon="add" variant="ghost" color={C.xp} onPress={onClose} />
         </View>
       </Sheet>
     );
@@ -188,11 +188,11 @@ function AddFlow({ start, onClose }: { start: Session; onClose: () => void }) {
         </>
       )}
       <View style={{ flexDirection: 'row', gap: S.sm, marginTop: S.md }}>
-        <Button title="Tweak" icon="options" variant="outline" style={{ flex: tooLong ? 0 : 1 }} onPress={() => setEditing('plain')} />
+        <Button title="Tweak" icon="options" variant="outline" color={C.xp} style={{ flex: tooLong ? 0 : 1 }} onPress={() => setEditing('plain')} />
         {tooLong ? (
-          <Button title={`Trim to ${cap} min`} icon="contract" style={{ flex: 1 }} onPress={() => setEditing('fitted')} />
+          <Button title={`Trim to ${cap} min`} icon="contract" color={C.xp} style={{ flex: 1 }} onPress={() => setEditing('fitted')} />
         ) : (
-          <Button title={blocked ? 'Not here' : day.company ? `Add all ${day.company.length + 1}` : `Add to ${DAY_SHORT[weekday(day.date)]}`} icon={blocked ? 'lock-closed' : 'add'} disabled={blocked} style={{ flex: 1.4 }} onPress={add} />
+          <Button title={blocked ? 'Not here' : day.company ? `Add all ${day.company.length + 1}` : `Add to ${DAY_SHORT[weekday(day.date)]}`} icon={blocked ? 'lock-closed' : 'add'} color={C.success} disabled={blocked} style={{ flex: 1.4 }} onPress={add} />
         )}
       </View>
     </Sheet>
@@ -204,11 +204,11 @@ function DayCell({ day, today, selected, comesAlong, onPress }: { day: Day; toda
   const blocked = day.verdict === 'blocked';
   return (
     <Pressable style={{ flex: 1 }} disabled={day.past} onPress={onPress} accessibilityRole="radio" accessibilityLabel={describe(day)} accessibilityState={{ checked: selected, disabled: day.past }}>
-      <View style={{ alignItems: 'center', gap: 3, paddingVertical: 7, borderRadius: R.md, borderWidth: 1, borderColor: selected ? v.color : C.line, backgroundColor: day.past ? C.bg : selected || !blocked ? v.bg : '#fff', opacity: day.past ? 0.4 : 1 }}>
+      <View style={{ alignItems: 'center', gap: 3, paddingVertical: 7, borderRadius: R.tile, borderWidth: 2, borderBottomWidth: 4, borderColor: selected ? v.color : C.line, backgroundColor: day.past ? C.bg : selected || !blocked ? v.bg : '#fff', opacity: day.past ? 0.4 : 1 }}>
         <Txt v="tiny" color={today ? C.brand : C.muted}>{DAY_LETTER[weekday(day.date)]}</Txt>
         <Txt v="h3" color={today ? C.brand : blocked ? C.muted : C.ink} style={{ fontSize: 16, lineHeight: 19 }}>{Number(day.date.slice(8))}</Txt>
         <View style={{ height: 18, justifyContent: 'center' }}>
-          {day.workouts[0] ? <MiniBadge w={day.workouts[0]} /> : comesAlong && <View style={{ width: 18, height: 18, borderRadius: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: CATALOG.easy.color, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={11} color={CATALOG.easy.color} /></View>}
+          {day.workouts[0] ? <MiniBadge w={day.workouts[0]} /> : comesAlong && <View style={{ width: 18, height: 18, borderRadius: 6, borderWidth: 2, borderStyle: 'dashed', borderColor: CATALOG.easy.color, alignItems: 'center', justifyContent: 'center' }}><Icon name="add" size={11} color={CATALOG.easy.color} /></View>}
         </View>
         <Icon name={day.past ? 'remove' : blocked ? 'lock-closed' : v.icon} size={13} color={day.past ? C.muted : v.color} />
       </View>
@@ -257,10 +257,10 @@ function Landing({ day, week, session }: { day: Day; week: Day[]; session: Sessi
           return (
             <View key={x.date} style={{ flex: 1, alignItems: 'center', gap: 6, zIndex: here ? 1 : 0 }}>
               <Txt v="tiny" color={here ? color : C.muted}>{DAY_LETTER[weekday(x.date)]}</Txt>
-              <View style={{ width: '100%', height: 54, borderRadius: R.md, borderWidth: 1, borderColor: C.line, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: '100%', height: 54, borderRadius: R.tile, borderWidth: 2, borderColor: C.line, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
                 {here ? (
                   <>
-                    <Animated.View style={[{ position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderRadius: R.md, borderWidth: 1, borderColor: color, backgroundColor: CATALOG[session.type].tint }, lit]} />
+                    <Animated.View style={[{ position: 'absolute', top: -2, left: -2, right: -2, bottom: -2, borderRadius: R.tile, borderWidth: 2, borderColor: color, backgroundColor: CATALOG[session.type].tint }, lit]} />
                     <Animated.View style={[{ position: 'absolute', width: 48, height: 48, borderRadius: 24, borderWidth: 4, borderColor: color }, wave]} />
                     <Animated.View style={badge}><TypeBadge type={session.type} size={34} /></Animated.View>
                   </>
@@ -277,7 +277,7 @@ function Landing({ day, week, session }: { day: Day; week: Day[]; session: Sessi
         <Txt v="h1" center>{name} it is!</Txt>
         <Txt v="body" color={C.inkSoft} center>{session.name}</Txt>
         <View style={{ flexDirection: 'row', gap: 6, marginTop: S.sm }}>
-          <Pill icon="time" text={timeText(session)} color={C.inkSoft} tint={C.bg} />
+          <Pill icon="time" text={timeText(session)} color={C.inkSoft} tint={C.line} />
           <Pill icon="star" text={`${baseXpFor(session)} XP waiting`} color={C.xp} tint={C.xpTint} />
         </View>
         <Txt v="small" color={C.muted} center style={{ marginTop: S.sm }}>Plans change. You can move or tweak it any time.</Txt>

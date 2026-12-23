@@ -32,12 +32,12 @@ export default function FriendsAccept() {
       {!valid ? <Card><Txt v="body">This link isn’t a RunnX invite. Ask your friend to share it again.</Txt></Card> : !state.onboarded ? (
         <Card style={{ gap: S.md }}>
           <Txt v="body">Set up RunnX to answer this invite. We’ll keep the link here for when you’re ready.</Txt>
-          <Button title="Get started" onPress={() => router.replace('/onboarding')} />
+          <Button title="Get started" color={C.xp} onPress={() => router.replace('/onboarding')} />
         </Card>
       ) : stage !== 'in' ? <SocialGate stage={stage} opensIn={prefs.opensIn} /> : (
         <Card style={{ gap: S.md }}>
           <Txt v="body">Accept this only if you know who sent it. You’ll follow each other and can build a streak together.</Txt>
-          <Button title={busy ? 'Connecting…' : 'Accept invite'} disabled={busy} onPress={() => run(async () => {
+          <Button title={busy ? 'Connecting…' : 'Accept invite'} color={C.xp} disabled={busy} onPress={() => run(async () => {
             const person = await api.acceptInvite(code);
             savePrefs({ invite: undefined });
             dispatch({ type: 'completeQuest', id: 'friend' });

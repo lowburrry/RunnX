@@ -22,7 +22,7 @@ import { VERDICT } from './reschedule';
 import { RuleInfo } from './ruleInfo';
 import { C, F, R, S } from './theme';
 
-export const LOAD_COLOR = ['', C.success, C.info, C.warn, '#C9560F', '#B3263F'];
+export const LOAD_COLOR = ['', '#16A34A', '#3B82F6', '#D97706', '#EA580C', '#E11D48'];
 
 const EFFORT_FEEL: Record<Effort, string> = {
   1: 'Barely moving. Pure recovery.',
@@ -105,8 +105,8 @@ export function WorkoutEditor({ session, original = session, creating, judge, ma
         {changed && !creating && (
           <Pressable hitSlop={10} onPress={reset} accessibilityRole="button" accessibilityLabel="Reset to the original">
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Icon name="refresh" size={16} color={C.brandDark} />
-              <Txt v="small" color={C.brandDark} style={{ fontFamily: F.bold }}>Reset</Txt>
+              <Icon name="refresh" size={16} color={C.xp} />
+              <Txt v="small" color={C.xp} style={{ fontFamily: F.heavy }}>Reset</Txt>
             </View>
           </Pressable>
         )}
@@ -117,7 +117,7 @@ export function WorkoutEditor({ session, original = session, creating, judge, ma
           <WorkoutChart workout={chartOf(result)} height={40} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-          <Pill icon="time" text={timeText(result)} color={C.inkSoft} tint={C.bg} />
+          <Pill icon="time" text={timeText(result)} color={C.inkSoft} tint={C.line} />
           <Pill text={LOAD_LABELS[load]} color={LOAD_COLOR[load]} tint={LOAD_COLOR[load] + '1F'} />
           <Pressable hitSlop={8} onPress={() => { tap(); setAboutXp(!aboutXp); }} accessibilityRole="button" accessibilityLabel="How XP is worked out">
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -141,7 +141,7 @@ export function WorkoutEditor({ session, original = session, creating, judge, ma
           placeholderTextColor={C.muted}
           accessibilityLabel="Workout name"
           maxLength={60}
-          style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, backgroundColor: '#fff', borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: S.md }}
+          style={{ fontFamily: F.bold, fontSize: 16, color: C.ink, backgroundColor: '#fff', borderWidth: 2, borderColor: C.line, borderRadius: R.md, padding: S.md }}
         />
 
         {draft.range ? (
@@ -180,7 +180,7 @@ export function WorkoutEditor({ session, original = session, creating, judge, ma
               />
             ))}
             {(quality || type === 'longpace') && type !== 'timetrial' && draft.blocks.length < 8 && (
-              <Button title="Add a block" icon="add" variant="ghost" onPress={() => { setDraft({ ...draft, blocks: [...draft.blocks, newBlock()] }); setOpen(draft.blocks.length); }} />
+              <Button title="Add a block" icon="add" variant="ghost" color={C.xp} onPress={() => { setDraft({ ...draft, blocks: [...draft.blocks, newBlock()] }); setOpen(draft.blocks.length); }} />
             )}
             <EdgeRow kind="cool" step={draft.cool} quality={quality} onChange={(cool) => setDraft({ ...draft, cool })} />
             {quality && (
@@ -195,7 +195,7 @@ export function WorkoutEditor({ session, original = session, creating, judge, ma
         {canKeep && (
           <Pressable onPress={() => { tap(); setKeep(!keep); }} accessibilityRole="checkbox" accessibilityLabel="Save as my workout" accessibilityState={{ checked: keep }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, paddingVertical: S.sm }}>
-              <Icon name={keep ? 'checkbox' : 'square-outline'} size={24} color={keep ? C.brand : C.lineDark} />
+              <Icon name={keep ? 'checkbox' : 'square-outline'} size={24} color={keep ? C.xp : C.lineDark} />
               <View style={{ flex: 1 }}>
                 <Txt v="h3" style={{ fontSize: 15 }}>Save as my workout</Txt>
                 <Txt v="small" color={C.muted}>Keeps this version in the catalog, to use again.</Txt>
@@ -207,9 +207,9 @@ export function WorkoutEditor({ session, original = session, creating, judge, ma
 
       {judged && <VerdictNote judged={judged} />}
       {canFit && (
-        <Button title={`Trim it to ${maxMinutes} min`} icon="contract" size="md" variant="outline" style={{ marginTop: S.sm }} onPress={() => setDraft(fitTo(original, draft, maxMinutes!))} />
+        <Button title={`Trim it to ${maxMinutes} min`} icon="contract" size="md" variant="outline" color={C.xp} style={{ marginTop: S.sm }} onPress={() => setDraft(fitTo(original, draft, maxMinutes!))} />
       )}
-      <Button title={blocked ? 'Not on this day' : saveLabel} icon={blocked ? 'lock-closed' : 'checkmark'} disabled={blocked} style={{ marginTop: S.md }} onPress={save} />
+      <Button title={blocked ? 'Not on this day' : saveLabel} icon={blocked ? 'lock-closed' : 'checkmark'} color={C.success} disabled={blocked} style={{ marginTop: S.md }} onPress={save} />
     </View>
   );
 }
@@ -223,7 +223,7 @@ const rangeNudge = (v: number, unit: 'km' | 'min', up: boolean) => {
 /** What the week's rules say about a choice, with a way to read why. */
 export function VerdictNote({ judged, good = 'Fits well with the rest of your week.' }: { judged: Judged; good?: string }) {
   const v = VERDICT[judged.verdict];
-  const dark = { good: C.successDark, ok: C.info, warn: C.warnDark, blocked: C.dangerDark }[judged.verdict];
+  const dark = { good: C.successDark, ok: '#1D4ED8', warn: '#B45309', blocked: '#B91C1C' }[judged.verdict];
   return (
     <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, marginTop: S.sm, backgroundColor: v.bg, borderRadius: R.md, padding: S.md }}>
       <Icon name={judged.verdict === 'blocked' ? 'lock-closed' : v.icon} size={18} color={v.color} />
@@ -234,7 +234,7 @@ export function VerdictNote({ judged, good = 'Fits well with the rest of your we
 }
 
 function Panel({ children }: { children: React.ReactNode }) {
-  return <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: S.md, gap: S.sm }}>{children}</View>;
+  return <View style={{ borderWidth: 2, borderColor: C.line, borderRadius: R.md, padding: S.md, gap: S.sm }}>{children}</View>;
 }
 
 /** Hard sessions need at least 10 minutes of warm-up; other runs can do without. */
@@ -261,7 +261,7 @@ function BlockCard({ type, block: b, open, onToggle, onChange, onRemove }: { typ
   const setWork = (work: WorkoutStep) => { if (!tooLongForType(type, work)) onChange({ ...b, work }); };
   const efforts = ([3, 4, 5] as Effort[]).filter((n) => n <= maxEffort(type));
   return (
-    <View style={{ borderWidth: 1, borderColor: open ? color : C.line, borderRadius: R.md, overflow: 'hidden' }}>
+    <View style={{ borderWidth: 2, borderColor: open ? color : C.line, borderRadius: R.md, overflow: 'hidden' }}>
       <Pressable onPress={onToggle} accessibilityRole="button" accessibilityLabel={`Edit ${b.work.label}`} accessibilityState={{ expanded: open }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, padding: S.md }}>
           <View style={{ width: 8, height: 26, borderRadius: 4, backgroundColor: color }} />
@@ -294,8 +294,8 @@ function BlockCard({ type, block: b, open, onToggle, onChange, onRemove }: { typ
                   const on = b.work.intensity === n;
                   return (
                     <Pressable key={n} style={{ flex: 1 }} onPress={() => { tap(); onChange(withEffort(b, n)); }} accessibilityRole="radio" accessibilityLabel={`Effort: ${EFFORT_LABEL[n]}`} accessibilityState={{ checked: on }}>
-                      <View style={{ minHeight: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? LOAD_COLOR[n] : C.bg }}>
-                        <Txt v="small" color={on ? '#fff' : C.inkSoft} style={{ fontFamily: F.bold }}>{EFFORT_LABEL[n]}</Txt>
+                      <View style={{ minHeight: 40, borderRadius: R.chip, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? LOAD_COLOR[n] : C.bg }}>
+                        <Txt v="small" color={on ? '#fff' : C.inkSoft} style={{ fontFamily: F.heavy }}>{EFFORT_LABEL[n]}</Txt>
                       </View>
                     </Pressable>
                   );
@@ -335,7 +335,7 @@ function Row({ label, value, unit, atMin, onStep, onUnit }: { label: string; val
       )}
       <StepButton icon="remove-circle" label={`Less ${label.toLowerCase()}`} color={atMin ? C.line : C.lineDark} disabled={atMin} onPress={() => onStep(false)} />
       <Txt v="h3" center style={{ minWidth: 66 }}>{value}{unit ? ` ${unit}` : ''}</Txt>
-      <StepButton icon="add-circle" label={`More ${label.toLowerCase()}`} color={C.brand} onPress={() => onStep(true)} />
+      <StepButton icon="add-circle" label={`More ${label.toLowerCase()}`} color={C.xp} onPress={() => onStep(true)} />
     </View>
   );
 }

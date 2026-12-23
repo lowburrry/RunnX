@@ -63,7 +63,7 @@ export default function QuestScreen() {
             <View style={{ flex: 1, flexDirection: 'row', gap: 6 }}>
               {def.steps.map((s, n) => (
                 <Pressable key={s.title} accessibilityRole="button" accessibilityState={{ selected: n === i }} accessibilityLabel={`Step ${n + 1} of ${def.steps.length}`} hitSlop={10} style={{ flex: 1 }} onPress={() => { tap(); show(n); }}>
-                  <View style={{ height: 6, borderRadius: 3, backgroundColor: n <= i ? color : C.line }} />
+                  <View style={{ height: 10, borderRadius: 5, backgroundColor: n <= i ? color : C.line }} />
                 </Pressable>
               ))}
             </View>
@@ -71,7 +71,7 @@ export default function QuestScreen() {
           </View>
 
           <ScrollView key={i} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: S.lg }} showsVerticalScrollIndicator={false}>
-            <View aria-hidden style={{ minHeight: 270, borderRadius: R.xl, backgroundColor: color + '12', alignItems: 'center', justifyContent: 'center', padding: S.lg, overflow: 'hidden' }}>
+            <View aria-hidden style={{ minHeight: 270, borderRadius: R.xl, backgroundColor: color + '14', alignItems: 'center', justifyContent: 'center', padding: S.lg, overflow: 'hidden' }}>
               <QuestArt id={def.id} step={i} icon={step.icon} color={color} />
             </View>
             <Rise delay={120}>
@@ -82,15 +82,15 @@ export default function QuestScreen() {
           </ScrollView>
 
           {!last ? (
-            <Button title="Next" onPress={() => show(i + 1)} />
+            <Button title="Next" color={color} onPress={() => show(i + 1)} />
           ) : done && !quest.claimed ? (
             <>
               <Button title={`Collect ${quest.xp} XP`} icon="star" color={C.success} onPress={() => collect(def.id)} />
-              <Button title={def.cta.label} variant="ghost" onPress={go} style={{ marginTop: S.sm }} />
+              <Button title={def.cta.label} variant="ghost" color={color} onPress={go} style={{ marginTop: S.sm }} />
             </>
           ) : (
             <>
-              <Button title={def.cta.label} onPress={go} />
+              <Button title={def.cta.label} color={color} onPress={go} />
               {def.optional && !done && !skipped.includes(def.id) && <Button title="Not for me" variant="ghost" color={C.muted} onPress={skip} style={{ marginTop: S.sm }} />}
             </>
           )}

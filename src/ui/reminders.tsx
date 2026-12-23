@@ -36,7 +36,7 @@ function Shoe({ size, left, step, late }: { size: number; left: number; step: Sh
     <Animated.View style={[{ position: 'absolute', left: size * left, bottom: 0 }, anim]}>
       <Svg width={width} height={width * 0.7} viewBox="-1.5 -0.5 23 16">
         <Path d={SHOE} fill={C.xp} />
-        <Path d={SOLE} fill="#fff" stroke={C.xpLine} strokeWidth={0.7} />
+        <Path d={SOLE} fill="#fff" stroke="#D6D0FF" strokeWidth={0.7} />
       </Svg>
     </Animated.View>
   );
@@ -79,8 +79,8 @@ export function NudgeInfo({ color = C.muted }: { color?: string }) {
           <View style={{ gap: S.lg }}>
             {WHY.map(([icon, title, body]) => (
               <View key={title} style={{ flexDirection: 'row', gap: S.md }}>
-                <View style={{ width: 36, height: 36, borderRadius: R.sm, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name={icon} size={19} color={C.ink} />
+                <View style={{ width: 36, height: 36, borderRadius: R.sm, backgroundColor: C.xpTint, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={icon} size={19} color={C.xp} />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Txt v="h3">{title}</Txt>
@@ -88,7 +88,7 @@ export function NudgeInfo({ color = C.muted }: { color?: string }) {
                 </View>
               </View>
             ))}
-            <Button title="Got it" onPress={() => setOpen(false)} />
+            <Button title="Got it" color={C.xp} onPress={() => setOpen(false)} />
           </View>
         </Sheet>
       )}
@@ -138,7 +138,7 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
 function Line({ icon, title, sub, right }: { icon: string; title: string; sub: string; right?: React.ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-      <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ width: 38, height: 38, borderRadius: R.chip, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name={icon} size={20} color={C.inkSoft} />
       </View>
       <View style={{ flex: 1 }}>
@@ -187,7 +187,7 @@ export function RemindersCard() {
   return (
     <Card style={{ gap: S.lg }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-        <View style={{ width: 44, height: 44, borderRadius: R.md, backgroundColor: C.brandTint, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 44, height: 44, borderRadius: R.tile, backgroundColor: C.brandTint, alignItems: 'center', justifyContent: 'center' }}>
           <Flame size={30} lit={on} />
         </View>
         <View style={{ flex: 1 }}>
@@ -210,10 +210,10 @@ export function RemindersCard() {
 
       {note && (
         <View style={{ flexDirection: 'row', gap: S.md, backgroundColor: C.warnTint, borderRadius: R.md, padding: S.md }}>
-          <Icon name={note.icon} size={20} color={C.warnDark} />
+          <Icon name={note.icon} size={20} color="#B45309" />
           <View style={{ flex: 1, gap: 2 }}>
-            <Txt v="small" color={C.warnDark} style={{ fontFamily: F.bold }}>{note.title}</Txt>
-            <Txt v="small" color={C.warnDark}>{note.body}{status === 'not-connected' && wanted ? ' We’ve kept your yes.' : ''}</Txt>
+            <Txt v="small" color="#92400E" style={{ fontFamily: F.heavy }}>{note.title}</Txt>
+            <Txt v="small" color="#92400E">{note.body}{status === 'not-connected' && wanted ? ' We’ve kept your yes.' : ''}</Txt>
           </View>
         </View>
       )}
@@ -223,7 +223,7 @@ export function RemindersCard() {
           {supabase && !account && (
             <>
               <Txt v="small" color={C.inkSoft}>The home-screen app starts empty. With an account, your runs and streak come with you.</Txt>
-              <Button title="Create an account" variant="ghost" onPress={() => router.push('/account')} />
+              <Button title="Create an account" variant="ghost" color={C.brand} onPress={() => router.push('/account')} />
             </>
           )}
         </View>
@@ -241,7 +241,7 @@ export function RemindersCard() {
                 const picked = settings.quietUntil === m;
                 return (
                   <Pressable key={m} style={{ flex: 1 }} accessibilityRole="radio" accessibilityLabel={`Quiet until ${clock(m)}`} accessibilityState={{ checked: picked }} onPress={() => { tap(); updateReminders({ quietUntil: m }); }}>
-                    <View style={{ paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: picked ? '#fff' : 'transparent' }}>
+                    <View style={{ paddingVertical: 10, borderRadius: R.chip, alignItems: 'center', backgroundColor: picked ? '#fff' : 'transparent' }}>
                       <Txt v="small" color={picked ? C.brand : C.inkSoft} style={{ fontFamily: picked ? F.black : F.bold }}>Until {clock(m)}</Txt>
                     </View>
                   </Pressable>
@@ -259,7 +259,7 @@ export function RemindersCard() {
         <Line icon="time" title="Nudge times" sub={nudgeTimes(habit)} right={<Icon name="chevron-forward" size={18} color={C.muted} />} />
       </Pressable>
 
-      {on && <Button title={TEST_TEXT[test]} size="md" variant="outline" icon={test === 'sent' ? 'checkmark' : 'paper-plane'} color={test === 'sent' ? C.successDark : C.ink} disabled={test === 'sending'} onPress={sendTest} />}
+      {on && <Button title={TEST_TEXT[test]} size="md" variant="outline" icon={test === 'sent' ? 'checkmark' : 'paper-plane'} color={test === 'sent' ? C.successDark : C.xp} disabled={test === 'sending'} onPress={sendTest} />}
     </Card>
   );
 }

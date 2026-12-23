@@ -121,12 +121,12 @@ export default function LogRun() {
           <Txt v="h3">How far?</Txt>
           <View style={{ flexDirection: 'row', gap: S.sm }}>
             <Field label="km, if you know" value={km} onChange={setKm} decimal />
-            <View style={{ flex: 1, borderRadius: R.md, backgroundColor: pace && !odd ? C.successTint : C.bg, borderWidth: 1, borderColor: pace && !odd ? C.successLine : C.line, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ flex: 1, borderRadius: R.md, backgroundColor: pace && !odd ? C.successTint : C.bg, borderWidth: 2, borderColor: pace && !odd ? '#BBF0CF' : C.line, alignItems: 'center', justifyContent: 'center' }}>
               <Txt v="h1" color={pace ? C.ink : C.muted}>{pace ? formatDuration(pace) : '–:––'}</Txt>
               <Txt v="tiny" color={C.muted}>pace per km</Txt>
             </View>
           </View>
-          {odd && <Txt v="small" color={C.warnDark}>That’s an unusual pace. Is the time in the right boxes?</Txt>}
+          {odd && <Txt v="small" color="#B45309">That’s an unusual pace. Is the time in the right boxes?</Txt>}
         </View>
 
         {near.length > 0 && (
@@ -156,7 +156,7 @@ export default function LogRun() {
         <View style={{ gap: S.sm }}>
           <Txt v="h3">How did it feel?</Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-            {EFFORT.map((label, i) => <Chip key={label} label={label} selected={effort === i + 1} onPress={() => setEffort(effort === i + 1 ? undefined : i + 1)} />)}
+            {EFFORT.map((label, i) => <Chip key={label} label={label} color={C.xp} selected={effort === i + 1} onPress={() => setEffort(effort === i + 1 ? undefined : i + 1)} />)}
           </View>
         </View>
 
@@ -167,14 +167,14 @@ export default function LogRun() {
               <Field label="metres climbed" value={climb} onChange={setClimb} />
               <Field label="average heart rate" value={hr} onChange={setHr} />
             </View>
-            <TextInput accessibilityLabel="Notes" multiline value={notes} onChangeText={setNotes} maxLength={500} placeholder="Anything to remember about it?" placeholderTextColor={C.muted} style={{ fontFamily: F.regular, fontSize: 16, color: C.ink, borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: S.md, minHeight: 90, backgroundColor: '#fff', textAlignVertical: 'top' }} />
+            <TextInput accessibilityLabel="Notes" multiline value={notes} onChangeText={setNotes} maxLength={500} placeholder="Anything to remember about it?" placeholderTextColor={C.muted} style={{ fontFamily: F.regular, fontSize: 16, color: C.ink, borderWidth: 2, borderColor: C.line, borderRadius: R.md, padding: S.md, minHeight: 90, backgroundColor: '#fff', textAlignVertical: 'top' }} />
           </View>
         ) : (
-          <Button title="Add climb, heart rate or notes" icon="add" variant="ghost" onPress={() => setMore(true)} />
+          <Button title="Add climb, heart rate or notes" icon="add" variant="ghost" color={C.xp} onPress={() => setMore(true)} />
         )}
       </ScrollView>
-      <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, borderTopWidth: 1, borderTopColor: C.line }}>
-        <Button title={problem ?? 'Save run'} disabled={!!problem} onPress={save} />
+      <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, borderTopWidth: 2, borderTopColor: C.line }}>
+        <Button title={problem ?? 'Save run'} disabled={!!problem} color={C.success} onPress={save} />
       </View>
     </SafeAreaView>
   );
@@ -182,7 +182,7 @@ export default function LogRun() {
 
 function Choice({ on, onPress, badge, title, text }: { on: boolean; onPress: () => void; badge?: React.ReactNode; title: string; text?: string }) {
   return (
-    <Card onPress={onPress} color={on ? C.successTint : '#fff'} border={on ? C.nightGood : C.line} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }}>
+    <Card onPress={onPress} color={on ? C.successTint : '#fff'} border={on ? '#86EFAC' : C.line} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }}>
       {badge}
       <View style={{ flex: 1 }}>
         <Txt v="h3">{title}</Txt>
@@ -195,7 +195,7 @@ function Choice({ on, onPress, badge, title, text }: { on: boolean; onPress: () 
 
 function Field({ label, value, onChange, decimal }: { label: string; value: string; onChange: (text: string) => void; decimal?: boolean }) {
   return (
-    <View style={{ flex: 1, minWidth: 0, borderRadius: R.md, borderWidth: 1, borderColor: C.line, backgroundColor: '#fff', paddingVertical: S.sm, alignItems: 'center' }}>
+    <View style={{ flex: 1, minWidth: 0, borderRadius: R.md, borderWidth: 2, borderColor: C.line, backgroundColor: '#fff', paddingVertical: S.sm, alignItems: 'center' }}>
       <TextInput
         accessibilityLabel={label}
         value={value}

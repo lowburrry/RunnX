@@ -11,7 +11,7 @@ import { newReviewId, useRaceReviews } from '@/state/raceReviews';
 import { useStore } from '@/state/store';
 import { CloseButton, Screen } from '@/ui/chrome';
 import { Button, Card, Icon, Pill, Rise, SectionTitle, Txt } from '@/ui/kit';
-import { C, R, S } from '@/ui/theme';
+import { C, F, R, S } from '@/ui/theme';
 
 export default function RaceReviews() {
   const { state } = useStore();
@@ -44,9 +44,9 @@ export default function RaceReviews() {
       </Txt>
 
       <Rise delay={60} style={{ marginTop: S.lg }}>
-        <Card style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
-          <Icon name="document-text" size={28} color={C.inkSoft} />
-          <Txt v="small" style={{ flex: 1 }}>
+        <Card color={C.xpTint} border="#D9D3FF" style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
+          <Icon name="document-text" size={28} color={C.xp} />
+          <Txt v="small" color={C.xp} style={{ flex: 1, fontFamily: F.bold }}>
             Goals, splits, training, pre-race, race, post-race. The same shape runners use on r/AdvancedRunning.
           </Txt>
         </Card>
@@ -69,7 +69,7 @@ export default function RaceReviews() {
             <Rise key={r.id} delay={i * 50}>
               <Card onPress={() => router.push(`/race-review/${r.id}`)}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-                  <View style={{ width: 48, height: 48, borderRadius: R.md, backgroundColor: C.brandTint, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 48, height: 48, borderRadius: R.tile, backgroundColor: C.brandTint, alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="trophy" size={24} color={C.brand} />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -88,7 +88,7 @@ export default function RaceReviews() {
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, marginTop: S.md }}>
                   {g.total > 0 && <Pill icon="flag" text={`${g.hit} of ${g.total} goals`} color={C.successDark} tint={C.successTint} />}
                   {r.blockSummary && r.blockSummary.weeks > 0 && (
-                    <Pill icon="bar-chart" text={`${r.blockSummary.weeks} wk block · ${r.blockSummary.totalKm} km`} color={C.inkSoft} tint={C.bg} />
+                    <Pill icon="bar-chart" text={`${r.blockSummary.weeks} wk block · ${r.blockSummary.totalKm} km`} color={C.xp} tint={C.xpTint} />
                   )}
                   {r.rating && <Pill icon="star" text={`${r.rating}/5`} color={C.flame} tint={C.brandTint} />}
                 </View>

@@ -2,6 +2,7 @@
  * Workout detail: purpose, range, the structured steps, and
  * actions (start in app, just show up, move).
  */
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -17,7 +18,7 @@ import { CloseButton, Sheet } from '@/ui/chrome';
 import { WorkoutChart } from '@/ui/graphics';
 import { Button, Card, Icon, Pill, Rise, SectionTitle, Txt } from '@/ui/kit';
 import { RescheduleSheet } from '@/ui/reschedule';
-import { C, R, S } from '@/ui/theme';
+import { C, F, R, S, shade } from '@/ui/theme';
 import { WorkoutEditor } from '@/ui/workoutEditor';
 
 const INTENSITY = ['', 'Very easy', 'Easy', 'Steady', 'Hard', 'Very hard'];
@@ -53,40 +54,40 @@ export default function WorkoutDetail() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
-        <View style={{ backgroundColor: C.night, paddingBottom: S.xl, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 }}>
+        <LinearGradient colors={[m.color, shade(m.color, 0.15)]} style={{ paddingBottom: S.xl, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 }}>
           <SafeAreaView edges={['top']}>
             <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: S.lg }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: S.sm }}>
                 <CloseButton icon="chevron-down" color="#fff" onPress={() => (router.canGoBack() ? router.back() : router.replace('/today'))} />
-                <Pill text={`${DAY_LONG[weekday(w.date)]} · ${prettyDate(w.date)}`} color="#fff" tint={C.nightSoft} />
+                <Pill text={`${DAY_LONG[weekday(w.date)]} · ${prettyDate(w.date)}`} color="#fff" tint="rgba(255,255,255,0.22)" />
               </View>
               <Rise>
-                <View style={{ width: 64, height: 64, borderRadius: R.lg, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center', marginTop: S.md }}>
+                <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center', marginTop: S.md }}>
                   <Icon name={m.icon} size={34} color="#fff" />
                 </View>
                 <Txt v="display" color="#fff" style={{ marginTop: S.md }}>{w.title}</Txt>
-                <Txt v="h2" color="#fff">{formatRange(w.range)}</Txt>
-                <Txt v="body" color={C.nightText} style={{ marginTop: S.sm }}>{w.purpose}</Txt>
-                <View style={{ marginTop: S.lg, backgroundColor: C.nightSoft, borderRadius: R.md, padding: S.md }}>
-                  <WorkoutChart workout={w} height={60} dark />
+                <Txt v="h2" color="rgba(255,255,255,0.92)">{formatRange(w.range)}</Txt>
+                <Txt v="body" color="rgba(255,255,255,0.9)" style={{ marginTop: S.sm }}>{w.purpose}</Txt>
+                <View style={{ marginTop: S.lg, backgroundColor: 'rgba(0,0,0,0.14)', borderRadius: R.md, padding: S.md }}>
+                  <WorkoutChart workout={w} height={60} />
                 </View>
               </Rise>
             </View>
           </SafeAreaView>
-        </View>
+        </LinearGradient>
 
         <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: S.lg }}>
           {run ? (
             <Rise delay={80} style={{ marginTop: S.lg }}>
-              <Card color={C.successTint} border={C.successLine} onPress={() => router.push(`/run/${run.id}`)}>
+              <Card color={C.successTint} border="#BBF0CF" onPress={() => router.push(`/run/${run.id}`)}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, marginBottom: S.md }}>
                   <Icon name="checkmark-circle" size={24} color={C.success} />
                   <Txt v="h3" color={C.successDark}>Done · from {run.source === 'app' ? 'the RunnX recorder' : run.source === 'watch' ? 'your watch' : 'manual entry'}</Txt>
                 </View>
                 <View style={{ flexDirection: 'row' }}>
-                  <Metric label="km" value={`${run.distanceKm}`} />
-                  <Metric label="min" value={`${run.durationMin}`} />
-                  <Metric label="Pace" value={run.avgPaceSecPerKm ? `${Math.floor(run.avgPaceSecPerKm / 60)}:${String(run.avgPaceSecPerKm % 60).padStart(2, '0')}` : '–'} />
+                  <Metric label="KM" value={`${run.distanceKm}`} />
+                  <Metric label="MIN" value={`${run.durationMin}`} />
+                  <Metric label="PACE" value={run.avgPaceSecPerKm ? `${Math.floor(run.avgPaceSecPerKm / 60)}:${String(run.avgPaceSecPerKm % 60).padStart(2, '0')}` : '–'} />
                   <Metric label="XP" value={`+${run.xp}`} color={C.xp} />
                 </View>
               </Card>
@@ -110,11 +111,11 @@ export default function WorkoutDetail() {
           )}
 
           <Rise delay={140}>
-            <Card style={{ marginTop: S.md, flexDirection: 'row', gap: S.md }}>
-              <Icon name="bulb-outline" size={22} color={C.inkSoft} />
+            <Card color={C.successTint} border="#BBF0CF" style={{ marginTop: S.md, flexDirection: 'row', gap: S.sm }}>
+              <Icon name="bulb" size={22} color={C.successDark} />
               <View style={{ flex: 1 }}>
-                <Txt v="label" color={C.muted}>Why this run</Txt>
-                <Txt v="small">{m.why}</Txt>
+                <Txt v="label" color={C.successDark}>Why this run</Txt>
+                <Txt v="small" color={C.successDark} style={{ fontFamily: F.bold }}>{m.why}</Txt>
               </View>
             </Card>
           </Rise>
@@ -129,13 +130,13 @@ export default function WorkoutDetail() {
             </Rise>
           )}
 
-          <SectionTitle right={canTweak && <Button title="Tweak" icon="options" size="md" variant="outline" onPress={() => setEditing(true)} />}>Steps</SectionTitle>
+          <SectionTitle right={canTweak && <Button title="Tweak" icon="options" size="md" variant="outline" color={C.xp} onPress={() => setEditing(true)} />}>Steps</SectionTitle>
           {isTweaked(w.variantId) && <Txt v="small" color={C.muted} style={{ marginBottom: S.sm }}>{original.name === w.title ? 'Tweaked by you.' : `Tweaked by you, from ${original.name}.`}</Txt>}
           <View style={{ gap: S.sm }}>
             {w.steps.map((s, i) => (
               <Rise key={i} delay={200 + i * 60}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, backgroundColor: '#fff', borderRadius: R.md, borderWidth: 1, borderColor: C.line, padding: S.md }}>
-                  <View style={{ width: 8, alignSelf: 'stretch', borderRadius: 4, backgroundColor: s.intensity >= 3 ? m.color : s.kind === 'walk' || s.kind === 'recover' ? C.line : '#9CC7AB' }} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, backgroundColor: '#fff', borderRadius: R.md, borderWidth: 2, borderColor: C.line, padding: S.md }}>
+                  <View style={{ width: 8, alignSelf: 'stretch', borderRadius: 4, backgroundColor: s.intensity >= 3 ? m.color : s.kind === 'walk' || s.kind === 'recover' ? C.line : '#94D3A2' }} />
                   <View style={{ flex: 1 }}>
                     <Txt v="h3" style={{ fontSize: 16 }}>{s.label}</Txt>
                     <Txt v="small" color={C.muted}>{INTENSITY[s.intensity]}</Txt>
@@ -149,10 +150,10 @@ export default function WorkoutDetail() {
       </ScrollView>
 
       {upcoming && (
-        <SafeAreaView edges={['bottom']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: C.line }}>
+        <SafeAreaView edges={['bottom']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#fff', borderTopWidth: 2, borderTopColor: C.line }}>
           <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, flexDirection: 'row', gap: S.sm }}>
-            <Button title="Move" icon="swap-horizontal" variant="outline" style={{ flex: 1 }} onPress={() => setMoving(true)} />
-            <Button title={w.date === d.today ? 'Start run' : 'Start early'} icon="play" style={{ flex: 2 }} onPress={() => router.push(`/record?id=${w.id}`)} />
+            <Button title="Move" icon="swap-horizontal" variant="outline" color={C.xp} style={{ flex: 1 }} onPress={() => setMoving(true)} />
+            <Button title={w.date === d.today ? 'Start run' : 'Start early'} icon="play" color={m.color} style={{ flex: 2 }} onPress={() => router.push(`/record?id=${w.id}`)} />
           </View>
         </SafeAreaView>
       )}

@@ -1,7 +1,7 @@
 /** Draws the share picture on a canvas, in the browser. Nothing is uploaded. */
 import { formatDuration } from '@/domain/raceReview';
 import { bounds, fitRoute } from '@/domain/runCharts';
-import { LOGO_ORANGE, LOGO_X } from '@/ui/logo';
+import { LOGO_NAME, LOGO_X } from '@/ui/logo';
 import { F } from '@/ui/theme';
 
 import type { Picture, ShareCard, ShareOutcome } from './shareCard';
@@ -9,9 +9,9 @@ import type { Picture, ShareCard, ShareOutcome } from './shareCard';
 const W = 1080;
 const H = 1350;
 const PAD = 80;
-const FACE = { soft: F.bold, heavy: F.black, black: F.black };
+const FACE = { soft: F.regular, heavy: F.heavy, black: F.black };
 const font = (face: keyof typeof FACE, size: number) => `${size}px ${FACE[face]}, sans-serif`;
-const DIM = '#ADA59B';
+const DIM = '#B4B2D6';
 
 function trace(ctx: CanvasRenderingContext2D, line: [number, number][]) {
   ctx.beginPath();
@@ -69,8 +69,8 @@ function drawRoute(ctx: CanvasRenderingContext2D, lines: [number, number][][], t
 
 function drawHeader(ctx: CanvasRenderingContext2D, card: ShareCard) {
   const night = ctx.createLinearGradient(0, 0, W, H);
-  night.addColorStop(0, '#2D2926');
-  night.addColorStop(1, '#1D1A18');
+  night.addColorStop(0, '#2B2850');
+  night.addColorStop(1, '#141322');
   ctx.fillStyle = night;
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = card.color;
@@ -79,7 +79,7 @@ function drawHeader(ctx: CanvasRenderingContext2D, card: ShareCard) {
   ctx.save();
   ctx.translate(PAD + 38, 128);
   ctx.rotate(-0.14);
-  ctx.fillStyle = LOGO_ORANGE;
+  ctx.fillStyle = '#FF6B2C';
   ctx.beginPath();
   ctx.roundRect(-38, -38, 76, 76, 22);
   ctx.fill();
@@ -89,9 +89,15 @@ function drawHeader(ctx: CanvasRenderingContext2D, card: ShareCard) {
   ctx.fill(new Path2D(LOGO_X));
   ctx.restore();
 
+  ctx.save();
+  ctx.translate(PAD + 98, 145);
+  ctx.scale(0.048, 0.048);
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = font('black', 48);
-  ctx.fillText('RunnX', PAD + 98, 145);
+  LOGO_NAME.forEach(({ d, x }, i) => {
+    ctx.translate(x - (LOGO_NAME[i - 1]?.x ?? 0), 0);
+    ctx.fill(new Path2D(d));
+  });
+  ctx.restore();
   ctx.textAlign = 'right';
   ctx.fillStyle = DIM;
   ctx.font = font('soft', 34);

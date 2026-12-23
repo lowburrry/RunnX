@@ -15,9 +15,9 @@ import { C, F, R, S } from './theme';
 
 export const VERDICT: Record<Verdict, { icon: string; color: string; bg: string }> = {
   good: { icon: 'checkmark-circle', color: C.success, bg: C.successTint },
-  ok: { icon: 'bulb', color: C.info, bg: C.infoTint },
+  ok: { icon: 'bulb', color: '#3B82F6', bg: '#EAF2FF' },
   warn: { icon: 'information-circle', color: C.warn, bg: C.warnTint },
-  blocked: { icon: 'ban', color: C.danger, bg: C.dangerTint },
+  blocked: { icon: 'ban', color: C.danger, bg: '#FEECEC' },
 };
 export const VERDICT_RANK: Record<Verdict, number> = { good: 0, ok: 1, warn: 2, blocked: 3 };
 
@@ -87,9 +87,9 @@ export function RescheduleSheet({ workout, onClose }: { workout: PlannedWorkout 
                     alignItems: 'center',
                     paddingVertical: 10,
                     borderRadius: R.md,
-                    borderWidth: 1,
+                    borderWidth: 2,
                     borderColor: d.current ? CATALOG[workout.type].color : pressed ? C.brand : C.line,
-                    backgroundColor: d.current ? CATALOG[workout.type].tint : blocked ? C.dangerTint : pressed ? C.brandTint : '#fff',
+                    backgroundColor: d.current ? CATALOG[workout.type].tint : blocked ? '#FFF8F8' : pressed ? C.brandTint : '#fff',
                     opacity: d.past ? 0.35 : blocked ? 0.6 : 1,
                     gap: 2,
                   }}>
@@ -103,17 +103,17 @@ export function RescheduleSheet({ workout, onClose }: { workout: PlannedWorkout 
         })}
       </View>
       {note && (
-        <View style={{ flexDirection: 'row', gap: S.sm, marginTop: S.md, backgroundColor: C.dangerTint, borderRadius: R.md, padding: S.md }}>
+        <View style={{ flexDirection: 'row', gap: S.sm, marginTop: S.md, backgroundColor: '#FEECEC', borderRadius: R.md, padding: S.md }}>
           <Icon name="lock-closed" size={16} color={C.danger} />
-          <Txt v="small" color={C.dangerDark} style={{ flex: 1, fontFamily: F.bold }}>{note}</Txt>
+          <Txt v="small" color="#B91C1C" style={{ flex: 1, fontFamily: F.bold }}>{note}</Txt>
         </View>
       )}
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: S.lg, marginTop: S.md }}>
         {CATALOG[workout.type].hard && (
-          <Button variant="ghost" title="Make it easy" icon="leaf" onPress={() => { dispatch({ type: 'swap', id: workout.id, to: 'easy' }); close(); }} />
+          <Button variant="ghost" title="Make it easy" icon="leaf" color={C.success} onPress={() => { dispatch({ type: 'swap', id: workout.id, to: 'easy' }); close(); }} />
         )}
         {workout.type !== 'showup' && (
-          <Button variant="ghost" title="Just show up" icon="walk" color="#1F8A7D" onPress={() => { dispatch({ type: 'swap', id: workout.id, to: 'showup' }); close(); }} />
+          <Button variant="ghost" title="Just show up" icon="walk" color="#14B8A6" onPress={() => { dispatch({ type: 'swap', id: workout.id, to: 'showup' }); close(); }} />
         )}
       </View>
     </Sheet>
@@ -130,7 +130,7 @@ export function ChoiceRow({ label, reason, verdict, icon, onPress, leading }: { 
   return (
     <Pressable onPress={blocked ? () => tap('error') : onPress} accessibilityState={{ disabled: blocked }}>
       {({ pressed }) => (
-        <View style={{ padding: S.md, borderRadius: R.md, borderWidth: 1, borderColor: pressed && !blocked ? v.color : blocked ? C.dangerLine : C.line, backgroundColor: blocked ? C.dangerTint : pressed ? v.bg : '#fff' }}>
+        <View style={{ padding: S.md, borderRadius: R.md, borderWidth: 2, borderBottomWidth: blocked ? 2 : 4, borderColor: pressed && !blocked ? v.color : blocked ? '#F6D2D2' : C.line, backgroundColor: blocked ? '#FFF8F8' : pressed ? v.bg : '#fff' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, opacity: blocked ? 0.75 : 1 }}>
             {leading ?? <Icon name={icon ?? v.icon} size={22} color={v.color} />}
             <View style={{ flex: 1 }}>
@@ -138,7 +138,7 @@ export function ChoiceRow({ label, reason, verdict, icon, onPress, leading }: { 
               {!!reason && (
                 <View style={{ flexDirection: 'row', gap: 4, alignItems: 'flex-start' }}>
                   {leading && verdict !== 'good' && <Icon name={v.icon} size={14} color={v.color} style={{ marginTop: 2 }} />}
-                  <Txt v="small" color={blocked ? C.dangerDark : verdict === 'warn' ? C.warnDark : C.inkSoft} style={{ flex: 1 }}>{reason}</Txt>
+                  <Txt v="small" color={blocked ? '#B91C1C' : verdict === 'warn' ? '#B45309' : C.inkSoft} style={{ flex: 1 }}>{reason}</Txt>
                 </View>
               )}
             </View>

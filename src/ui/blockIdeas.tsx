@@ -104,7 +104,7 @@ export function BlockIdeas({ block, weekIndex, ideas, row }: { block: Block; wee
       )}
       {d.stage < FASTER_STAGE && open.length > 0 && (
         <Pressable accessibilityRole="link" onPress={() => { tap(); router.push('/level'); }}>
-          <Txt v="small" color={C.brandDark} style={{ fontFamily: F.bold }}>All easy for now. Faster runs join in as you keep your weeks. See how</Txt>
+          <Txt v="small" color={C.xp} style={{ fontFamily: F.bold }}>All easy for now. Faster runs join in as you keep your weeks. See how</Txt>
         </Pressable>
       )}
       <AddIdeaSheet key={adding?.id ?? 'closed'} idea={adding} weekIndex={weekIndex} onClose={() => setAdding(null)} onEasyFirst={nextEasy ? () => setAdding(nextEasy) : undefined} />
@@ -130,7 +130,7 @@ function IdeaCard({ idea, onAdd, onDismiss, width }: { idea: Idea; onAdd: () => 
         <Txt v="small" color={C.inkSoft}>{idea.reason}</Txt>
         {idea.after && <Txt v="tiny" color={m.color}>Next step after {idea.after}</Txt>}
       </View>
-      <Button title="Add to a day" icon="add" size="md" variant="outline" onPress={onAdd} />
+      <Button title="Add to a day" icon="add" size="md" variant="outline" color={m.color} onPress={onAdd} />
     </Card>
   );
 }
@@ -178,12 +178,13 @@ function AddIdeaSheet({ idea, weekIndex, onClose, onEasyFirst }: { idea: Idea | 
         <Txt v="small" color={C.ink} style={{ flex: 1, fontFamily: F.bold }}>{note}</Txt>
       </View>
       <View style={{ marginTop: S.lg, gap: S.sm }}>
-        {blocked && day?.ruleId === 'A1' && onEasyFirst && <Button title="Add an easy run first" icon="leaf" onPress={onEasyFirst} />}
+        {blocked && day?.ruleId === 'A1' && onEasyFirst && <Button title="Add an easy run first" icon="leaf" color={C.success} onPress={onEasyFirst} />}
         {!(blocked && day?.ruleId === 'A1' && onEasyFirst) && (
           <Button
             title={!day ? 'No free days' : blocked ? 'Not on this day' : `Add to ${DAY_LONG[weekday(day.date)]}`}
             icon={blocked ? 'lock-closed' : 'add'}
             disabled={blocked}
+            color={C.success}
             onPress={() => {
               tap('success');
               dispatch({ type: 'addRun', weekIndex, date: day.date, workoutType: idea.type, range: day.range, variant: day.variant });
@@ -205,7 +206,7 @@ function DayCell({ day, best, selected, onPress }: { day: DayOption; best: boole
   const status = off ? OFF_LABEL[day.state as keyof typeof OFF_LABEL] : best ? 'best fit' : day.verdict === 'blocked' ? 'not possible' : 'possible';
   return (
     <Pressable style={{ flex: 1 }} disabled={off} onPress={onPress} accessibilityRole="radio" accessibilityLabel={`${DAY_LONG[wd]} ${prettyDate(day.date)}, ${status}`} accessibilityState={{ checked: selected, disabled: off }}>
-      <View style={{ alignItems: 'center', gap: 3, paddingVertical: 8, borderRadius: R.md, borderWidth: 1, borderColor: selected && !off ? v.color : C.line, backgroundColor: selected && !off ? v.bg : off ? C.bg : '#fff', opacity: off ? 0.45 : 1 }}>
+      <View style={{ alignItems: 'center', gap: 3, paddingVertical: 8, borderRadius: R.tile, borderWidth: 2, borderBottomWidth: 4, borderColor: selected && !off ? v.color : C.line, backgroundColor: selected && !off ? v.bg : off ? C.bg : '#fff', opacity: off ? 0.45 : 1 }}>
         <Txt v="tiny" color={C.muted}>{DAY_SHORT[wd]}</Txt>
         <Txt v="h3" color={off || day.verdict === 'blocked' ? C.muted : C.ink}>{Number(day.date.slice(8))}</Txt>
         <Icon name={day.state === 'race' ? 'trophy' : day.state === 'taken' ? 'footsteps' : off ? 'remove' : best ? 'star' : v.icon} size={13} color={off ? C.muted : best ? C.flame : v.color} />
