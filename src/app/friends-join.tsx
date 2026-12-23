@@ -34,12 +34,12 @@ export default function FriendsJoin() {
           <Txt v="small" color={C.inkSoft}>Your birth year isn’t shared. Profiles under 18 are private and won’t appear in search. RunnX estimates age from your year, not your birthday.</Txt>
           <SwitchRow title="I’ll follow the house rules" sub="Keep it about running. Be kind. Don’t share anyone’s personal information or pretend to be someone else." icon="shield-checkmark" value={agreed} onChange={setAgreed} />
           <ErrorText>{error}</ErrorText>
-          <Button title={busy ? 'Setting up…' : 'Set up my profile'} color={C.xp} disabled={!canSubmit || busy} onPress={() => run(async () => {
+          <Button title={busy ? 'Setting up…' : 'Set up my profile'} disabled={!canSubmit || busy} onPress={() => run(async () => {
             if (!(await joinSocial({ name: name.trim(), username: username.trim().toLowerCase(), birthYear: ageSaved ? undefined : Number(year) }))) return;
             router.replace(prefs.invite ? { pathname: '/friends-accept', params: { code: prefs.invite } } : '/social');
           })} />
         </Card>
-      ) : stage === 'in' ? <Button title="Back to Social" color={C.xp} onPress={() => router.replace('/social')} /> : <SocialGate stage={stage} opensIn={prefs.opensIn} />}
+      ) : stage === 'in' ? <Button title="Back to Social" onPress={() => router.replace('/social')} /> : <SocialGate stage={stage} opensIn={prefs.opensIn} />}
     </Screen>
   );
 }

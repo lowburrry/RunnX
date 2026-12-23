@@ -24,7 +24,7 @@ export function FriendStreaks({ friends, own }: { friends: Friend[]; own: { name
   if (!friends.length) return null;
   return (
     <>
-      <SectionTitle right={<Button title="Add" icon="person-add" size="md" variant="outline" color={C.xp} onPress={() => router.push('/friends')} />}>Friend streaks</SectionTitle>
+      <SectionTitle right={<Button title="Add" icon="person-add" size="md" variant="outline" onPress={() => router.push('/friends')} />}>Friend streaks</SectionTitle>
       <View style={{ gap: S.sm }}>
         {friends.map((f) => {
           const mine = d.current?.week.targetRuns ?? 1;
@@ -35,7 +35,7 @@ export function FriendStreaks({ friends, own }: { friends: Friend[]; own: { name
               <PersonRow person={f} sub={theirs !== null && done >= mine && theirs >= (f.target ?? 1) ? 'You both kept the week!' : 'Keep your own weeks, together'} right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Flame size={26} lit={!!f.together} /><Txt v="h3">{f.together ?? 0}</Txt></View>} />
               <View style={{ flexDirection: 'row', gap: S.md }}>
                 <Meter name="You" color={own.color ?? C.brand} done={done} goal={mine} />
-                {theirs !== null && <Meter name={f.name} color={C.xp} done={theirs} goal={f.target!} />}
+                {theirs !== null && <Meter name={f.name} color={C.info} done={theirs} goal={f.target!} />}
               </View>
               <NudgeButton person={f} />
             </Card>
@@ -61,10 +61,10 @@ export function NudgeButton({ person }: { person: Pick<Friend, 'id' | 'name' | '
   const { busy, error, run } = useAction();
   return (
     <>
-      <Button title={sent || person.nudged ? 'Nudge sent' : 'Send a nudge'} icon="hand-left" color={C.xp} size="md" variant="outline" disabled={sent || person.nudged} onPress={() => setOpen(true)} />
+      <Button title={sent || person.nudged ? 'Nudge sent' : 'Send a nudge'} icon="hand-left" size="md" variant="outline" disabled={sent || person.nudged} onPress={() => setOpen(true)} />
       <Sheet visible={open} onClose={() => setOpen(false)} title={`A nudge for ${person.name}`}>
         <View style={{ gap: S.sm }}>
-          {api.NUDGES.map((n) => <OptionCard key={n.id} title={n.text} icon={n.icon} color={C.xp} compact selected={false} onPress={() => {
+          {api.NUDGES.map((n) => <OptionCard key={n.id} title={n.text} icon={n.icon} compact selected={false} onPress={() => {
             if (busy) return;
             run(async () => {
               await api.nudge(person.id, n.id);
@@ -102,7 +102,7 @@ export function FriendInbox({ home }: { home: Home }) {
           <View key={p.id} style={{ gap: S.sm }}>
             <PersonRow person={p} sub="Asked to follow you" />
             <View style={{ flexDirection: 'row', gap: S.sm, flexWrap: 'wrap' }}>
-              <Button title="Accept request" size="md" color={C.xp} disabled={busy} onPress={() => run(async () => { await api.acceptRequest(p.id); await refreshSocial(true); })} />
+              <Button title="Accept request" size="md" disabled={busy} onPress={() => run(async () => { await api.acceptRequest(p.id); await refreshSocial(true); })} />
               <Button title="Decline" size="md" variant="outline" color={C.inkSoft} disabled={busy} onPress={() => run(async () => { await api.removeFollower(p.id); await refreshSocial(true); })} />
             </View>
           </View>

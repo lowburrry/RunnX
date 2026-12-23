@@ -8,7 +8,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { CATALOG, formatRange } from '@/domain/catalog';
 import { DAY_LONG, DAY_SHORT, addDays, prettyDate, weekday } from '@/domain/dates';
-import { PHASES, blockOf, distanceName, ideasFor, isAdded, placeIdea, runsAWeek, typicalWeeks, type Block, type DayOption, type Idea } from '@/domain/blockEngine';
+import { PHASES, blockOf, ideasFor, isAdded, placeIdea, runsAWeek, typicalWeeks, type Block, type DayOption, type Idea } from '@/domain/blockEngine';
 import { longestBefore } from '@/domain/guardrails';
 import { LOAD_LABELS } from '@/domain/workoutLibrary';
 import { useDerived, useStore } from '@/state/store';
@@ -67,41 +67,44 @@ const CARD_WIDTH = 236;
 
 /** This week's suggestions. In a row on the week view, stacked inside the block. */
 export function BlockIdeas({ block, weekIndex, ideas, row }: { block: Block; weekIndex: number; ideas: Idea[]; row?: boolean }) {
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const d = useDerived();
   const [adding, setAdding] = useState<Idea | null>(null);
   const plan = state.plan!;
   const week = plan.weeks[weekIndex];
   if (block.status === 'after' || addDays(week.startDate, 6) < d.today) return null;
   const phase = PHASES[week.phase];
-  const spare = weekIndex === block.end ? 0 : week.targetRuns - ideas.length;
-  const cards = ideas.map((idea) => <IdeaCard key={idea.id} idea={idea} added={isAdded(plan, weekIndex, idea)} onAdd={() => setAdding(idea)} width={row ? CARD_WIDTH : undefined} />);
-  const nextEasy = adding && ideas.find((i) => i.role === 'easy' && i.id !== adding.id && !isAdded(plan, weekIndex, i));
+  const dismissed = state.dismissedIdeas[week.startDate] ?? [];
+  const left = ideas.filter((i) => !isAdded(plan, weekIndex, i));
+  const open = left.filter((i) => !dismissed.includes(i.id));
+  const canRestore = open.length < left.length;
+  if (ideas.length > 0 && left.length === 0) return null;
+  const cards = open.map((idea) => <IdeaCard key={idea.id} idea={idea} onAdd={() => setAdding(idea)} onDismiss={() => dispatch({ type: 'dismissIdea', week: week.startDate, id: idea.id })} width={row ? CARD_WIDTH : undefined} />);
+  const nextEasy = adding && open.find((i) => i.role === 'easy' && i.id !== adding.id);
 
   return (
     <View style={{ gap: S.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Icon name="sparkles" size={17} color={phase.color} />
         <Txt v="h3" style={{ flex: 1 }}>Ideas for this week</Txt>
+        {canRestore && (
+          <Pressable hitSlop={12} accessibilityRole="button" accessibilityLabel="Bring back dismissed ideas" onPress={() => { tap(); dispatch({ type: 'restoreIdeas', week: week.startDate }); }}>
+            <Icon name="refresh" size={20} color={C.muted} />
+          </Pressable>
+        )}
       </View>
-      <Txt v="small" color={C.inkSoft}>
-        {ideas.length === 0
-          ? 'Your challenge is close. Rest up, and jog a little if you feel like it.'
-          : `Picked for your ${distanceName(block.race.distance)}. Take the ones you like, skip the rest.`}
-      </Txt>
-      {row ? (
+      {open.length === 0 ? (
+        <Txt v="small" color={C.inkSoft}>{ideas.length === 0 ? 'Your challenge is close. Rest up, and jog a little if you feel like it.' : 'No ideas left for this week.'}</Txt>
+      ) : row ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -S.lg }} contentContainerStyle={{ paddingHorizontal: S.lg, gap: S.sm }}>
           {cards}
         </ScrollView>
       ) : (
         cards
       )}
-      {spare > 0 && ideas.length > 0 && (
-        <Txt v="small" color={C.muted}>Aiming for {week.targetRuns} runs? Fill the other {spare === 1 ? 'one' : spare} with easy running.</Txt>
-      )}
-      {d.stage < FASTER_STAGE && ideas.length > 0 && (
+      {d.stage < FASTER_STAGE && open.length > 0 && (
         <Pressable accessibilityRole="link" onPress={() => { tap(); router.push('/level'); }}>
-          <Txt v="small" color={C.xp} style={{ fontFamily: F.bold }}>All easy for now. Faster runs join in as you keep your weeks. See how</Txt>
+          <Txt v="small" color={C.brandDark} style={{ fontFamily: F.bold }}>All easy for now. Faster runs join in as you keep your weeks. See how</Txt>
         </Pressable>
       )}
       <AddIdeaSheet key={adding?.id ?? 'closed'} idea={adding} weekIndex={weekIndex} onClose={() => setAdding(null)} onEasyFirst={nextEasy ? () => setAdding(nextEasy) : undefined} />
@@ -109,29 +112,25 @@ export function BlockIdeas({ block, weekIndex, ideas, row }: { block: Block; wee
   );
 }
 
-function IdeaCard({ idea, added, onAdd, width }: { idea: Idea; added: boolean; onAdd: () => void; width?: number }) {
+function IdeaCard({ idea, onAdd, onDismiss, width }: { idea: Idea; onAdd: () => void; onDismiss: () => void; width?: number }) {
   const m = CATALOG[idea.type];
   return (
-    <Card border={added ? '#BBF0CF' : C.line} color={added ? C.successTint : '#fff'} style={{ width, flexGrow: 1, padding: S.md, gap: S.sm }}>
+    <Card style={{ width, flexGrow: 1, padding: S.md, gap: S.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
         <TypeBadge type={idea.type} size={36} />
         <View style={{ flex: 1 }}>
           <Txt v="h3" style={{ fontSize: 15, lineHeight: 19 }}>{idea.title}</Txt>
           <Txt v="tiny" color={C.muted}>{idea.minutes}{idea.variant ? ` · ${LOAD_LABELS[idea.variant.load]}` : ''}</Txt>
         </View>
+        <Pressable hitSlop={12} style={{ alignSelf: 'flex-start' }} accessibilityRole="button" accessibilityLabel={`Dismiss ${idea.title}`} onPress={() => { tap(); onDismiss(); }}>
+          <Icon name="close" size={20} color={C.muted} />
+        </Pressable>
       </View>
       <View style={{ flexGrow: 1, gap: 4 }}>
         <Txt v="small" color={C.inkSoft}>{idea.reason}</Txt>
         {idea.after && <Txt v="tiny" color={m.color}>Next step after {idea.after}</Txt>}
       </View>
-      {added ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 9 }}>
-          <Icon name="checkmark-circle" size={20} color={C.success} />
-          <Txt v="label" color={C.successDark}>In your week</Txt>
-        </View>
-      ) : (
-        <Button title="Add to a day" icon="add" size="md" variant="outline" color={m.color} onPress={onAdd} />
-      )}
+      <Button title="Add to a day" icon="add" size="md" variant="outline" onPress={onAdd} />
     </Card>
   );
 }
@@ -179,13 +178,12 @@ function AddIdeaSheet({ idea, weekIndex, onClose, onEasyFirst }: { idea: Idea | 
         <Txt v="small" color={C.ink} style={{ flex: 1, fontFamily: F.bold }}>{note}</Txt>
       </View>
       <View style={{ marginTop: S.lg, gap: S.sm }}>
-        {blocked && day?.ruleId === 'A1' && onEasyFirst && <Button title="Add an easy run first" icon="leaf" color={C.success} onPress={onEasyFirst} />}
+        {blocked && day?.ruleId === 'A1' && onEasyFirst && <Button title="Add an easy run first" icon="leaf" onPress={onEasyFirst} />}
         {!(blocked && day?.ruleId === 'A1' && onEasyFirst) && (
           <Button
             title={!day ? 'No free days' : blocked ? 'Not on this day' : `Add to ${DAY_LONG[weekday(day.date)]}`}
             icon={blocked ? 'lock-closed' : 'add'}
             disabled={blocked}
-            color={C.success}
             onPress={() => {
               tap('success');
               dispatch({ type: 'addRun', weekIndex, date: day.date, workoutType: idea.type, range: day.range, variant: day.variant });
@@ -207,7 +205,7 @@ function DayCell({ day, best, selected, onPress }: { day: DayOption; best: boole
   const status = off ? OFF_LABEL[day.state as keyof typeof OFF_LABEL] : best ? 'best fit' : day.verdict === 'blocked' ? 'not possible' : 'possible';
   return (
     <Pressable style={{ flex: 1 }} disabled={off} onPress={onPress} accessibilityRole="radio" accessibilityLabel={`${DAY_LONG[wd]} ${prettyDate(day.date)}, ${status}`} accessibilityState={{ checked: selected, disabled: off }}>
-      <View style={{ alignItems: 'center', gap: 3, paddingVertical: 8, borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: selected && !off ? v.color : C.line, backgroundColor: selected && !off ? v.bg : off ? C.bg : '#fff', opacity: off ? 0.45 : 1 }}>
+      <View style={{ alignItems: 'center', gap: 3, paddingVertical: 8, borderRadius: R.md, borderWidth: 1, borderColor: selected && !off ? v.color : C.line, backgroundColor: selected && !off ? v.bg : off ? C.bg : '#fff', opacity: off ? 0.45 : 1 }}>
         <Txt v="tiny" color={C.muted}>{DAY_SHORT[wd]}</Txt>
         <Txt v="h3" color={off || day.verdict === 'blocked' ? C.muted : C.ink}>{Number(day.date.slice(8))}</Txt>
         <Icon name={day.state === 'race' ? 'trophy' : day.state === 'taken' ? 'footsteps' : off ? 'remove' : best ? 'star' : v.icon} size={13} color={off ? C.muted : best ? C.flame : v.color} />

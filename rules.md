@@ -15,8 +15,10 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 ## Look and feel
 
 1. Keep it intuitive.
-2. Take deep inspiration from Duolingo (streaks, XP, chunky playful UI, short lessons, celebrations) and Runna (structured workouts, plan views, watch sync), plus other popular apps.
-3. Use motion and animation to make the app feel alive: bouncy buttons, flame streaks, rings, confetti, haptics.
+2. Take deep inspiration from Duolingo (streaks, XP, short lessons, celebrations) and Runna (structured workouts, plan views, watch sync), plus other popular apps.
+3. The look is grown-up and warm: Inter type, white cards with a hairline edge, charcoal for the run itself, and sentence case. Orange means action. Other colours only appear when they say something (effort, XP, done, warning). Streaks, levels, protectors and rewards keep their bright colours, because they are meant to catch the eye.
+4. Use motion and animation to make the app feel alive: flame streaks, rings, confetti, haptics. Celebrations stay special.
+4. **Keep the plan uncluttered.** No explanatory subtext under headings, no streak goal line and no time of day on the week view. The time of day is still chosen in onboarding and under run days, because reminders use it.
 
 ## Product principles
 
@@ -35,7 +37,8 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 4. Plan building opens at level 3. Harder workout types follow kept weeks (tempo 1, threshold and intervals 2, VO2max and the rest 3), never XP. Experienced runners start with everything open.
 5. **Nothing is locked for good.** A runner who proves their speed gets everything at once, and anyone can open a workout type early after reading why it can wait.
 6. **Challenges are opt-in** and open to everyone from day one. A full training block only exists when there is a race or time goal behind it.
-7. The running algorithm is called **CompassX**. Demo or simulated runs never count.
+7. The running algorithm has no name of its own: the app just says **RunnX**. Demo or simulated runs never count.
+8. **Ideas for the week are optional.** An idea leaves the row once it is added, and comes back if that run is removed. A runner can dismiss an idea for that week only, and bring dismissed ones back. Every new week starts with its own ideas.
 
 ## Habit and rewards
 
@@ -122,3 +125,7 @@ Evidence labels: Strong (meta-analysis or expert consensus), Moderate (large stu
 | 2026-12-22 | Leagues can demote as well as promote, open after 3 finished runs, and use RunnX's own names and look. |
 | 2026-12-22 | Profiles use real photos. Runners choose what others can see. Phone contacts are optional. |
 | 2026-12-22 | Reminders start in the web app. Native widgets wait for the public launch (list in issue LOW-2). |
+| 2026-12-23 | Fourth draft: CompassX is dropped as a name and becomes plain RunnX. |
+| 2026-12-23 | Less text on the plan: intro, streak goal, guardrail footnote, ideas subtext and time of day are gone. |
+| 2026-12-23 | Added ideas leave the row, and ideas can be dismissed for the week they were suggested in. |
+| 2026-12-23 | Fourth draft: testers found the look slightly childish, so the app moves to a calmer, more mature design. Features, positions and special animations stay the same. |

@@ -32,9 +32,9 @@ export default function Streak() {
       </Rise>
       <Rise delay={60} style={{ marginTop: S.md }}>
         <Card style={{ flexDirection: 'row' }}>
-          <Stat value={`${count('kept')}`} label="WEEKS KEPT" color={C.flame} />
-          <Stat value={`${count('protected')}`} label="PROTECTED" color={C.shield} />
-          <Stat value={`${runDays.size}`} label="RUN DAYS" color={C.brand} />
+          <Stat value={`${count('kept')}`} label="Weeks kept" color={C.flame} />
+          <Stat value={`${count('protected')}`} label="Protected" color={C.shield} />
+          <Stat value={`${runDays.size}`} label="Run days" color={C.brand} />
         </Card>
       </Rise>
 
@@ -88,7 +88,7 @@ function WeekRow({ result, month, runDays, today }: { result: WeekResult; month:
     <View
       accessible
       accessibilityLabel={`Week ${week.index + 1}: ${st.label}, ${done} of ${week.targetRuns} runs`}
-      style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: st.band, borderRadius: R.pill, paddingLeft: 4, paddingVertical: 4, borderWidth: 2, borderColor: status === 'in-progress' ? '#FFD2BD' : 'transparent' }}>
+      style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: st.band, borderRadius: R.pill, paddingLeft: 4, paddingVertical: 4, borderWidth: 1, borderColor: status === 'in-progress' ? C.brandLine : 'transparent' }}>
       {Array.from({ length: 7 }, (_, i) => {
         const date = addDays(week.startDate, i);
         const ran = runDays.has(date);

@@ -95,7 +95,7 @@ export default function Account() {
                 <Field value={password} onChange={setPassword} placeholder="Password (8+ characters)" secure />
                 {error && <Txt v="small" color={C.danger} style={{ fontFamily: F.bold }}>{error}</Txt>}
                 {notice && <Txt v="small" color={C.successDark} style={{ fontFamily: F.bold }}>{notice}</Txt>}
-                <Button title={busy ? 'One moment…' : mode === 'create' ? 'Create account' : 'Sign in'} disabled={!valid || busy} color={C.success} onPress={submit} />
+                <Button title={busy ? 'One moment…' : mode === 'create' ? 'Create account' : 'Sign in'} disabled={!valid || busy} onPress={submit} />
                 {mode === 'signin' && state.onboarded && (
                   <Txt v="tiny" color={C.muted} center>Signing in replaces what’s on this phone with your account’s saved data.</Txt>
                 )}
@@ -131,7 +131,7 @@ function Field({ value, onChange, placeholder, secure, keyboard }: { value: stri
       keyboardType={keyboard}
       autoCapitalize="none"
       autoCorrect={false}
-      style={{ fontFamily: F.bold, fontSize: 17, color: C.ink, backgroundColor: '#fff', borderWidth: 2, borderBottomWidth: 4, borderColor: C.line, borderRadius: R.lg, padding: S.lg }}
+      style={{ fontFamily: F.bold, fontSize: 17, color: C.ink, backgroundColor: '#fff', borderWidth: 1, borderColor: C.line, borderRadius: R.lg, padding: S.lg }}
     />
   );
 }

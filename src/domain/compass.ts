@@ -1,5 +1,5 @@
 /**
- * CompassX: decides which kinds of runs are recommended for a runner yet.
+ * The running algorithm: decides which kinds of runs are recommended for a runner yet.
  * It reads real runs and kept weeks only, never XP. Nothing is locked for
  * good: a runner can open any stage early after reading why it can wait.
  *
@@ -25,7 +25,7 @@ export interface CompassInput {
 export interface CompassStage {
   /** Highest stage open to the runner, from any route. */
   stage: number;
-  /** Highest stage CompassX recommends, before anything the runner opened themselves. */
+  /** Highest stage RunnX recommends, before anything the runner opened themselves. */
   recommended: number;
   /** The runner proved their speed, so everything is recommended. */
   fastTrack: boolean;

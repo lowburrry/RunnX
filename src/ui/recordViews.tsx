@@ -17,10 +17,10 @@ import { useStore } from '@/state/store';
 
 import { Ring, WorkoutChart } from './graphics';
 import { Icon, Pill, Txt, tap } from './kit';
-import { C, F, R, S, shade } from './theme';
+import { C, F, R, S, shade, TABULAR } from './theme';
 
 /** Soft text on the dark recorder. */
-export const DIM = '#B4B2D6';
+export const DIM = C.nightMuted;
 
 export const paceText = (secPerKm: number | null | undefined) => (secPerKm ? formatDuration(secPerKm) : '–:––');
 const kmText = (metres: number) => (Math.floor(metres / 10) / 100).toFixed(2);
@@ -33,11 +33,11 @@ export interface ViewProps {
 
 const SIGNAL: Record<Signal, { icon: string; text: string; color: string }> = {
   off: { icon: 'time', text: 'Time only', color: DIM },
-  denied: { icon: 'location-outline', text: 'GPS is off', color: '#FCA5A5' },
-  unavailable: { icon: 'location-outline', text: 'No GPS here', color: '#FCA5A5' },
-  searching: { icon: 'search', text: 'Looking for GPS', color: '#FFD66B' },
-  weak: { icon: 'cellular-outline', text: 'Weak GPS', color: '#FFD66B' },
-  good: { icon: 'locate', text: 'GPS', color: '#86EFAC' },
+  denied: { icon: 'location-outline', text: 'GPS is off', color: C.nightBad },
+  unavailable: { icon: 'location-outline', text: 'No GPS here', color: C.nightBad },
+  searching: { icon: 'search', text: 'Looking for GPS', color: C.nightWarn },
+  weak: { icon: 'cellular-outline', text: 'Weak GPS', color: C.nightWarn },
+  good: { icon: 'locate', text: 'GPS', color: C.nightGood },
 };
 
 export function SignalPill({ signal }: { signal: Signal }) {
@@ -48,7 +48,7 @@ export function SignalPill({ signal }: { signal: Signal }) {
 export function Big({ label, value, size = 28 }: { label: string; value: string; size?: number }) {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
-      <Txt v="h1" color="#fff" numberOfLines={1} style={{ fontSize: size, lineHeight: size * 1.2 }}>{value}</Txt>
+      <Txt v="h1" color="#fff" numberOfLines={1} style={{ ...TABULAR, fontSize: size, lineHeight: size * 1.2 }}>{value}</Txt>
       <Txt v="tiny" color={DIM} center>{label}</Txt>
     </View>
   );
@@ -57,7 +57,7 @@ export function Big({ label, value, size = 28 }: { label: string; value: string;
 function Hero({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <View style={{ alignItems: 'center' }}>
-      <Txt v="display" color="#fff" center numberOfLines={1} style={{ fontFamily: F.black, fontSize: 88, lineHeight: 98, letterSpacing: -2 }}>{value}</Txt>
+      <Txt v="display" color="#fff" center numberOfLines={1} style={{ fontSize: 84, lineHeight: 98, letterSpacing: -3 }}>{value}</Txt>
       <Txt v="label" color={DIM}>{label}</Txt>
       {sub && <Txt v="small" color={DIM} center style={{ marginTop: 4 }}>{sub}</Txt>}
     </View>
@@ -85,9 +85,9 @@ export function FreeView({ run, track, now }: ViewProps) {
       )}
       {run.gps && (
         <View style={{ flexDirection: 'row', width: '100%' }}>
-          {goal ? <Big label="KM" value={kmText(run.tracker.dist)} /> : <Big label="TIME" value={formatDuration(clock / 1000)} />}
-          <Big label="PACE NOW" value={paceText(currentPace(run.tracker, now))} />
-          <Big label="AVERAGE" value={paceText(pace)} />
+          {goal ? <Big label="km" value={kmText(run.tracker.dist)} /> : <Big label="Time" value={formatDuration(clock / 1000)} />}
+          <Big label="Pace now" value={paceText(currentPace(run.tracker, now))} />
+          <Big label="Average" value={paceText(pace)} />
         </View>
       )}
     </View>
@@ -110,9 +110,9 @@ export function RangeView({ run, track, now }: ViewProps) {
       {(byTime || run.gps) && <RangeBar value={value} min={range.min} max={range.max} unit={range.unit} color={CATALOG[run.type].color} />}
       {run.gps ? (
         <View style={{ flexDirection: 'row' }}>
-          {byTime ? <Big label="KM" value={kmText(run.tracker.dist)} /> : <Big label="TIME" value={formatDuration(clock / 1000)} />}
-          <Big label="PACE NOW" value={paceText(pace)} />
-          <Big label="AVERAGE" value={paceText(averagePace(run.tracker.dist, clock))} />
+          {byTime ? <Big label="km" value={kmText(run.tracker.dist)} /> : <Big label="Time" value={formatDuration(clock / 1000)} />}
+          <Big label="Pace now" value={paceText(pace)} />
+          <Big label="Average" value={paceText(averagePace(run.tracker.dist, clock))} />
         </View>
       ) : (
         !byTime && <Txt v="small" color={DIM} center>Your plan is {formatRange(range)}. You can add the distance at the end.</Txt>
@@ -149,12 +149,12 @@ function RangeBar({ value, min, max, unit, color }: { value: number; min: number
 function Feel({ pace, target }: { pace: number | null; target: PaceRange | null }) {
   const [icon, title, text, color] =
     !target || !pace
-      ? ['chatbubbles', 'The talk test', 'If you can chat in full sentences, it’s easy enough.', '#86EFAC']
+      ? ['chatbubbles', 'The talk test', 'If you can chat in full sentences, it’s easy enough.', C.nightGood]
       : pace < target.min - 10
-        ? ['flame', 'A bit quick for easy', 'Feeling good? Fine. If you can’t chat, ease off a little.', '#FFD66B']
+        ? ['flame', 'A bit quick for easy', 'Feeling good? Fine. If you can’t chat, ease off a little.', C.nightWarn]
         : pace > target.max + 20
-          ? ['leaf', 'Nice and gentle', 'Slow is good here. This still builds your engine.', '#86EFAC']
-          : ['checkmark-circle', 'Right where easy should be', 'Keep it here, you could do this all day.', '#86EFAC'];
+          ? ['leaf', 'Nice and gentle', 'Slow is good here. This still builds your engine.', C.nightGood]
+          : ['checkmark-circle', 'Right where easy should be', 'Keep it here, you could do this all day.', C.nightGood];
   return (
     <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center', backgroundColor: C.nightSoft, borderRadius: R.lg, padding: S.md }}>
       <Icon name={icon} size={26} color={color} />
@@ -166,7 +166,7 @@ function Feel({ pace, target }: { pace: number | null; target: PaceRange | null 
   );
 }
 
-const QUIET = '#94A3B8';
+const QUIET = '#8F877E';
 export const stepColor = (kind: StepKind, type: WorkoutType) => (kind === 'walk' || kind === 'recover' ? QUIET : kind === 'run' ? CATALOG[type].color : C.success);
 
 /** The shape of the workout, with the current step lit up. */
@@ -192,8 +192,8 @@ export function StepsView({ run, track, now }: ViewProps) {
       <View style={{ backgroundColor: C.nightSoft, borderRadius: R.lg, padding: S.md, gap: S.sm }}>
         <StepsChart run={run} active={p.index} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Txt v="tiny" color={DIM}>STEP {p.index + 1} OF {run.steps.length}</Txt>
-          {rep && <Txt v="tiny" color="#fff">REP {rep.rep} OF {rep.of}</Txt>}
+          <Txt v="tiny" color={DIM}>Step {p.index + 1} of {run.steps.length}</Txt>
+          {rep && <Txt v="tiny" color="#fff">Rep {rep.rep} of {rep.of}</Txt>}
         </View>
       </View>
       <View style={{ alignItems: 'center' }}>
@@ -211,9 +211,9 @@ export function StepsView({ run, track, now }: ViewProps) {
         <Txt v="small" color={DIM} center>{EFFORT_CUE[step.intensity]}</Txt>
       )}
       <View style={{ flexDirection: 'row' }}>
-        <Big label="TOTAL TIME" value={formatDuration(clockAt(run.tracker, now) / 1000)} />
-        {run.gps && <Big label="KM" value={kmText(run.tracker.dist)} />}
-        {run.gps && <Big label="PACE NOW" value={paceText(currentPace(run.tracker, now))} />}
+        <Big label="Total time" value={formatDuration(clockAt(run.tracker, now) / 1000)} />
+        {run.gps && <Big label="km" value={kmText(run.tracker.dist)} />}
+        {run.gps && <Big label="Pace now" value={paceText(currentPace(run.tracker, now))} />}
       </View>
       {next && (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.sm }}>
@@ -249,10 +249,10 @@ export function RaceView({ run, track, now }: ViewProps) {
       <RangeBarRace share={p.share} metres={p.metres} goal={goalM} />
       <Panel>
         <View style={{ flexDirection: 'row' }}>
-          <Big label="FINISH AT THIS PACE" value={finish ? formatDuration(finish) : '–:––'} />
-          <Big label="AVERAGE /KM" value={paceText(pace)} />
+          <Big label="Finish at this pace" value={finish ? formatDuration(finish) : '–:––'} />
+          <Big label="Average /km" value={paceText(pace)} />
         </View>
-        <Txt v="small" color={gap !== null && gap <= 0 ? '#86EFAC' : DIM} center>
+        <Txt v="small" color={gap !== null && gap <= 0 ? C.nightGood : DIM} center>
           {gap === null ? (finish ? 'Run it even. The last kilometre is yours.' : 'Start calm. The estimate settles after 300 m.') : gap === 0 ? 'Right on your goal' : `${formatDuration(Math.abs(gap))} ${gap < 0 ? 'ahead of' : 'behind'} your ${race!.targetTime} goal`}
         </Txt>
       </Panel>
@@ -303,9 +303,9 @@ export function LiveNote({ run, signal, now }: { run: LiveRun; signal: Signal; n
                   : null;
   if (!note) return null;
   return (
-    <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', backgroundColor: '#3B2F14', borderRadius: R.md, paddingVertical: S.sm, paddingHorizontal: S.md }}>
-      <Icon name={still ? 'pause-circle' : 'information-circle'} size={18} color="#FFD66B" />
-      <Txt v="small" color="#FFE9A8" style={{ flex: 1 }}>{note}</Txt>
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', backgroundColor: '#3A2F1B', borderRadius: R.md, paddingVertical: S.sm, paddingHorizontal: S.md }}>
+      <Icon name={still ? 'pause-circle' : 'information-circle'} size={18} color={C.nightWarn} />
+      <Txt v="small" color={C.nightWarn} style={{ flex: 1 }}>{note}</Txt>
     </View>
   );
 }

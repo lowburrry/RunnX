@@ -17,7 +17,7 @@ import { Button, Card, Icon, Pill, ProgressBar, SectionTitle, Txt, tap } from '.
 import { Avatar, ErrorText, InfoButton, SafetySheet, useAction } from './social';
 import { C, F, R, S, shade } from './theme';
 
-const TRACK = { lane: '#C9573C', alt: '#BF4F35', line: 'rgba(255,255,255,0.55)' };
+const TRACK = { lane: '#B9492B', alt: '#AF4226', line: 'rgba(255,255,255,0.55)' };
 const LANE = 52;
 const FACE = 36;
 
@@ -106,7 +106,7 @@ function Locked({ days, open, rank }: { days: number; open: boolean; rank: numbe
         {left === 0 && open && (
           <>
             <ErrorText>{error}</ErrorText>
-            <Button title={busy ? 'Finding your pack…' : 'Join the league'} icon="flag" color={rankOf(rank).color} disabled={busy} onPress={join} style={{ marginTop: S.xs }} />
+            <Button title={busy ? 'Finding your pack…' : 'Join the league'} icon="flag" disabled={busy} onPress={join} style={{ marginTop: S.xs }} />
             <Txt v="tiny" color={C.muted} center>Up to you. You can leave whenever you like.</Txt>
           </>
         )}
@@ -176,7 +176,7 @@ function Lane({ row, i, onMenu }: { row: LeagueRow; i: number; onMenu: () => voi
 
 const FinishLine = () => (
   <View style={{ width: 10, height: LANE - 2, marginLeft: 6, flexDirection: 'row', flexWrap: 'wrap' }}>
-    {Array.from({ length: 20 }, (_, i) => <View key={i} style={{ width: 5, height: 5, backgroundColor: (i + Math.floor(i / 2)) % 2 ? '#fff' : '#1F2937' }} />)}
+    {Array.from({ length: 20 }, (_, i) => <View key={i} style={{ width: 5, height: 5, backgroundColor: (i + Math.floor(i / 2)) % 2 ? '#fff' : C.ink }} />)}
   </View>
 );
 
@@ -187,7 +187,7 @@ function Outlook({ rows, rank }: { rows: LeagueRow[]; rank: number }) {
   const [icon, color, text] = me.kept
     ? me.done >= me.target && me.place <= MOVERS && rank < RANKS.length - 1
       ? ['arrow-up-circle', C.successDark, `Week kept. Stay in the top ${MOVERS} and you move up to ${rankOf(rank + 1).name}.`]
-      : ['shield-checkmark', '#0284C7', 'Week kept, so your rank is safe.']
+      : ['shield-checkmark', C.shieldDark, 'Week kept, so your rank is safe.']
     : ['walk', C.inkSoft, `Reach your own goal to keep your week${rank > 0 ? ' and your rank' : ''}.`];
   return (
     <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', paddingHorizontal: S.xs, paddingTop: S.md }}>

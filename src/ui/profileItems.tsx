@@ -13,7 +13,7 @@ import { Button, Card, Icon, SectionTitle, Txt, tap } from './kit';
 import { C, F, R, S, shade } from './theme';
 
 export const AUDIENCE: Record<Audience, { label: string; icon: string; color: string }> = {
-  everyone: { label: 'Everyone', icon: 'earth', color: '#0EA5A4' },
+  everyone: { label: 'Everyone', icon: 'earth', color: '#1F8A85' },
   friends: { label: 'Friends', icon: 'people', color: C.xp },
   me: { label: 'Only me', icon: 'lock-closed', color: C.inkSoft },
 };
@@ -36,7 +36,7 @@ export function ProfileItemsView({ items, sharing, onTag, onRank }: { items: Pro
   const rank = items.rank === undefined ? null : rankOf(items.rank);
   const tiles = [
     items.streak !== undefined && <Tile key="streak" art={<Flame size={30} lit={items.streak > 0} />} value={`${items.streak}`} label="week streak" />,
-    items.level !== undefined && <Tile key="level" art={<Icon name="star" size={28} color={C.xp} />} value={`${items.level}`} label="level" />,
+    items.level !== undefined && <Tile key="level" art={<Icon name="star" size={28} color={C.level} />} value={`${items.level}`} label="level" />,
     items.kept !== undefined && <Tile key="kept" art={<Icon name="checkmark-circle" size={28} color={C.success} />} value={`${items.kept}`} label={items.kept === 1 ? 'week kept' : 'weeks kept'} />,
     rank && <Tile key="rank" art={<RankBib rank={items.rank!} size={34} />} value={rank.name} label="league rank" small onPress={onRank} />,
     !rank && onRank && <Tile key="rank" art={<Icon name="ribbon" size={28} color={C.lineDark} />} value="Not yet" label="league rank" small onPress={onRank} />,
@@ -119,7 +119,7 @@ function Tile({ art, value, label, small, onPress }: { art: ReactNode; value: st
 function Big({ value, label, tag }: { value: string; label: string; tag: ReactNode }) {
   return (
     <Card style={{ flex: 1, gap: 2 }}>
-      <Txt v="h1" color="#3B82F6">{value}</Txt>
+      <Txt v="h1" color={C.info}>{value}</Txt>
       <Txt v="small" color={C.inkSoft}>{label}</Txt>
       {tag && <View style={{ marginTop: 4, flexDirection: 'row' }}>{tag}</View>}
     </Card>
@@ -188,7 +188,7 @@ function Badges({ list, own }: { list: Badge[]; own: boolean }) {
             <Txt v="h1" center>{open.title}</Txt>
             <Txt v="body" center color={C.inkSoft}>{open.how}.</Txt>
             {own && <Txt v="small" center color={open.earned ? C.successDark : C.muted} style={{ fontFamily: F.bold }}>{open.earned ? 'You’ve earned this one' : 'Still to come, no rush'}</Txt>}
-            <Button title="Nice" color={C.success} onPress={() => setOpen(null)} style={{ alignSelf: 'stretch' }} />
+            <Button title="Nice" onPress={() => setOpen(null)} style={{ alignSelf: 'stretch' }} />
           </View>
         )}
       </Sheet>

@@ -7,7 +7,7 @@ import { useDerived, useStore } from '@/state/store';
 
 import { Button, Card, Icon, Txt, tap } from './kit';
 import { Avatar } from './social';
-import { C, S } from './theme';
+import { C, R, S } from './theme';
 
 export function useProfileItems(league?: League) {
   const { state } = useStore();
@@ -29,9 +29,9 @@ export function ProfileHeader({ name, color, photo, username, following, followe
   name: string; color?: string; photo?: string | null; username?: string; following?: number; followers?: number; edit?: boolean; extra?: React.ReactNode;
 }) {
   return (
-    <Card color={C.brandTint} border="#FFD2BD" style={{ alignItems: 'center', gap: S.sm }}>
+    <Card style={{ alignItems: 'center', gap: S.sm }}>
       {edit && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => { tap(); router.push('/settings'); }} hitSlop={8} style={{ position: 'absolute', top: S.md, right: S.md, width: 42, height: 42, borderRadius: 14, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => { tap(); router.push('/settings'); }} hitSlop={8} style={{ position: 'absolute', top: S.md, right: S.md, width: 42, height: 42, borderRadius: R.md, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="settings-outline" size={23} color={C.inkSoft} />
         </Pressable>
       )}

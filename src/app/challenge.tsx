@@ -43,7 +43,7 @@ function Input(props: TextInputProps) {
     <TextInput
       placeholderTextColor={C.muted}
       {...props}
-      style={{ fontFamily: F.heavy, fontSize: 18, color: C.ink, backgroundColor: '#fff', borderWidth: 2, borderBottomWidth: 4, borderColor: C.line, borderRadius: R.lg, paddingVertical: S.md, paddingHorizontal: S.lg }}
+      style={{ fontFamily: F.bold, fontSize: 18, color: C.ink, backgroundColor: '#fff', borderWidth: 1, borderColor: C.line, borderRadius: R.lg, paddingVertical: S.md, paddingHorizontal: S.lg }}
     />
   );
 }
@@ -96,14 +96,14 @@ function Setup({ saved }: { saved?: Race }) {
         <Label>What is it?</Label>
         <View style={{ gap: S.sm }}>
           <OptionCard compact selected={kind === 'race'} onPress={() => setKind('race')} title="A race" subtitle="An event with a start line and a date" icon="trophy" color={C.flameDeep} />
-          <OptionCard compact selected={kind === 'timetrial'} onPress={() => setKind('timetrial')} title="A personal goal" subtitle="Run a distance, or beat a time, on your own" icon="stopwatch" color={C.xp} />
+          <OptionCard compact selected={kind === 'timetrial'} onPress={() => setKind('timetrial')} title="A personal goal" subtitle="Run a distance, or beat a time, on your own" icon="stopwatch" />
         </View>
 
         {kind && (
           <Rise>
             <Label>How far?</Label>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-              {DISTANCES.map((d) => <Chip key={d.id} label={d.label} selected={distance === d.id} onPress={() => setDistance(d.id)} color={C.flame} />)}
+              {DISTANCES.map((d) => <Chip key={d.id} label={d.label} selected={distance === d.id} onPress={() => setDistance(d.id)} />)}
             </View>
           </Rise>
         )}
@@ -143,7 +143,7 @@ function Setup({ saved }: { saved?: Race }) {
 
             {preview.lost.length > 0 && <LostNote runs={preview.lost} today={today} />}
             <View style={{ marginTop: S.xl }}>
-              <Button title={!saved ? 'Start my block' : changed ? 'Save changes' : 'All up to date'} icon={saved ? 'checkmark' : 'flag'} color={C.success} disabled={badTarget || !changed} onPress={save} />
+              <Button title={!saved ? 'Start my block' : changed ? 'Save changes' : 'All up to date'} icon={saved ? 'checkmark' : 'flag'} disabled={badTarget || !changed} onPress={save} />
               {!saved && <Txt v="small" color={C.muted} center style={{ marginTop: S.sm }}>You can change or end it any time.</Txt>}
             </View>
           </>
@@ -160,16 +160,16 @@ function QuickDates({ distance, experience, today, value, onPick }: { distance: 
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
       {[need, need + 4, need + 8].map((weeks) => {
         const date = addDays(mondayOf(today), weeks * 7 - 1);
-        return <Chip key={weeks} label={`${weeks} weeks`} selected={value === date} onPress={() => onPick(date)} color={C.flame} />;
+        return <Chip key={weeks} label={`${weeks} weeks`} selected={value === date} onPress={() => onPick(date)} />;
       })}
     </View>
   );
 }
 
 const CHECK_STYLE = {
-  good: { icon: 'checkmark-circle', color: C.successDark, bg: C.successTint, border: '#BBF0CF' },
-  tight: { icon: 'hourglass', color: '#B45309', bg: C.warnTint, border: '#FCD9A0' },
-  short: { icon: 'time', color: '#B45309', bg: C.warnTint, border: '#FCD9A0' },
+  good: { icon: 'checkmark-circle', color: C.successDark, bg: C.successTint, border: C.successLine },
+  tight: { icon: 'hourglass', color: C.warnDark, bg: C.warnTint, border: C.warnLine },
+  short: { icon: 'time', color: C.warnDark, bg: C.warnTint, border: C.warnLine },
 };
 
 function CheckCard({ check, onPick }: { check: TimeCheck; onPick: (option: TimeCheck['options'][number]) => void }) {
@@ -181,7 +181,7 @@ function CheckCard({ check, onPick }: { check: TimeCheck; onPick: (option: TimeC
         <Txt v="h3" color={s.color} style={{ flex: 1 }}>{check.title}</Txt>
       </View>
       <Txt v="small" color={C.ink}>{check.text}</Txt>
-      {check.options.map((o) => <Button key={o.label} title={o.label} size="md" variant="outline" color="#B45309" onPress={() => onPick(o)} />)}
+      {check.options.map((o) => <Button key={o.label} title={o.label} size="md" variant="outline" color={C.warnDark} onPress={() => onPick(o)} />)}
       {check.options.length > 0 && <Txt v="tiny" color={C.inkSoft} center>Or keep your plan. It’s your call.</Txt>}
     </Card>
   );
@@ -199,14 +199,14 @@ function TargetNote({ distance, sec, bad }: { distance: RaceDistance; sec: numbe
     : !sec
       ? 'No time? No problem. Finishing is a goal too.'
       : `That’s ${paceFor(sec, RACE_KM[distance])}. ${!now ? 'RunnX needs a few more runs before it can say how close you are.' : sec < now * BIG_ASK ? `A big ask: your runs point to about ${formatDuration(Math.round(now / 30) * 30)} today. Great as a dream, so keep a second goal too.` : sec < now ? 'A good stretch from where you are today.' : 'Your runs say that’s within reach already.'}`;
-  return <Txt v="small" color={bad ? '#B45309' : C.inkSoft} style={{ marginTop: S.sm }}>{text}</Txt>;
+  return <Txt v="small" color={bad ? C.warnDark : C.inkSoft} style={{ marginTop: S.sm }}>{text}</Txt>;
 }
 
 function LostNote({ runs, today }: { runs: PlannedWorkout[]; today: string }) {
   return (
     <View style={{ flexDirection: 'row', gap: S.sm, marginTop: S.md, backgroundColor: C.warnTint, borderRadius: R.md, padding: S.md }}>
-      <Icon name="information-circle" size={18} color="#B45309" />
-      <Txt v="small" color="#92400E" style={{ flex: 1, fontFamily: F.bold }}>
+      <Icon name="information-circle" size={18} color={C.warnDark} />
+      <Txt v="small" color={C.warnDark} style={{ flex: 1, fontFamily: F.bold }}>
         {plural(runs.length, 'planned run')} from {dayAndDate(runs[0].date, today)} on won’t fit and will be removed.
       </Txt>
     </View>
@@ -226,7 +226,7 @@ function EndChallenge() {
         <Txt v="h3">End this challenge?</Txt>
         <Txt v="small" color={C.inkSoft}>Plans change, and that’s fine. You go back to simple weeks. Your runs, streak and XP all stay.</Txt>
         {lost.length > 0 && <LostNote runs={lost} today={today} />}
-        <Button title="Yes, end it" size="md" color={C.xp} onPress={() => { dispatch({ type: 'endChallenge' }); router.dismissTo({ pathname: '/plan', params: { view: 'week' } }); }} />
+        <Button title="Yes, end it" size="md" onPress={() => { dispatch({ type: 'endChallenge' }); router.dismissTo({ pathname: '/plan', params: { view: 'week' } }); }} />
         <Button title="Keep going" variant="ghost" color={C.muted} onPress={() => setAsking(false)} />
       </Card>
     </Rise>
@@ -264,12 +264,12 @@ function Done({ block }: { block: Block }) {
       <Screen>
         <PageHeader title={raceRun ? 'You did it!' : 'How did it go?'} />
         <View style={{ alignItems: 'center', gap: S.sm, paddingVertical: S.lg }}>
-          <PopBadge icon={raceRun ? 'trophy' : 'ribbon'} color={raceRun ? C.flame : C.xp} size={112} />
+          <PopBadge icon={raceRun ? 'trophy' : 'ribbon'} color={raceRun ? C.flame : C.info} size={112} />
           <Txt v="h1" center style={{ marginTop: S.md }}>{block.name}</Txt>
           <Txt v="body" color={C.inkSoft} center>
             {dayAndDate(race.date, today)}{sec ? ` · ${formatDuration(sec)}` : ''}
           </Txt>
-          {sec && race.targetTime ? <Txt v="h3" color={hit ? C.successDark : C.xp} center>{hit ? `Under your ${race.targetTime} goal. Wow!` : `You went for ${race.targetTime}. Now you know where you stand.`}</Txt> : null}
+          {sec && race.targetTime ? <Txt v="h3" color={hit ? C.successDark : C.ink} center>{hit ? `Under your ${race.targetTime} goal. Wow!` : `You went for ${race.targetTime}. Now you know where you stand.`}</Txt> : null}
         </View>
 
         {summary.runs > 0 && (
@@ -279,22 +279,22 @@ function Done({ block }: { block: Block }) {
               <View style={{ flexDirection: 'row' }}>
                 <Stat value={`${summary.weeks}`} label="weeks" />
                 <Stat value={`${summary.runs}`} label="runs" color={C.flame} />
-                <Stat value={`${summary.totalKm}`} label="km" color="#3B82F6" />
-                <Stat value={`${summary.longestRunKm}`} label="longest, km" color={C.xp} />
+                <Stat value={`${summary.totalKm}`} label="km" color={C.info} />
+                <Stat value={`${summary.longestRunKm}`} label="longest, km" />
               </View>
             </Card>
           </Rise>
         )}
 
         <View style={{ gap: S.sm, marginTop: S.lg }}>
-          {!raceRun && race.date >= addDays(today, -14) && <Button title="Add your result" icon="create" color={C.success} onPress={() => router.push({ pathname: '/log', params: { date: race.date, ...(block.raceWorkout ? { workoutId: block.raceWorkout.id } : {}) } })} />}
-          <Button title={review ? 'Open your race review' : 'Write a race review'} icon="document-text" color={C.xp} variant={raceRun ? 'solid' : 'outline'} onPress={openReview} />
+          {!raceRun && race.date >= addDays(today, -14) && <Button title="Add your result" icon="create" onPress={() => router.push({ pathname: '/log', params: { date: race.date, ...(block.raceWorkout ? { workoutId: block.raceWorkout.id } : {}) } })} />}
+          <Button title={review ? 'Open your race review' : 'Write a race review'} icon="document-text" variant={raceRun ? 'solid' : 'outline'} onPress={openReview} />
         </View>
 
         {today <= easyUntil && (
-          <Card color={C.shieldTint} border="#B8E6FC" style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.lg }}>
+          <Card color={C.shieldTint} border={C.shieldLine} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, marginTop: S.lg }}>
             <Icon name="bed" size={24} color={C.shield} />
-            <Txt v="small" color="#0369A1" style={{ flex: 1, fontFamily: F.bold }}>Keep it easy, or rest, until {dayAndDate(easyUntil, today)}. Your legs worked hard, even if they feel fine.</Txt>
+            <Txt v="small" color={C.shieldDark} style={{ flex: 1, fontFamily: F.bold }}>Keep it easy, or rest, until {dayAndDate(easyUntil, today)}. Your legs worked hard, even if they feel fine.</Txt>
           </Card>
         )}
 

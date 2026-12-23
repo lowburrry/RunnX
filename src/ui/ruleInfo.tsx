@@ -13,9 +13,9 @@ import { Button, Icon, Pill, Txt, tap } from './kit';
 import { C, F, R, S } from './theme';
 
 export const TIER_STYLE: Record<Tier, { icon: string; color: string; bg: string; border: string; label: string; note: string }> = {
-  absolute: { icon: 'shield', color: '#B91C1C', bg: '#FEECEC', border: '#FBC4C4', label: 'Always applies', note: 'RunnX won’t save a week that breaks this, and offers a fix instead.' },
-  guideline: { icon: 'information-circle', color: '#B45309', bg: C.warnTint, border: '#FCD9A0', label: 'Guideline', note: 'RunnX warns you, but the choice is yours.' },
-  tip: { icon: 'bulb', color: C.successDark, bg: C.successTint, border: '#BBF0CF', label: 'Tip', note: 'A short lesson, shown when it’s useful.' },
+  absolute: { icon: 'shield', color: C.dangerDark, bg: C.dangerTint, border: C.dangerLine, label: 'Always applies', note: 'RunnX won’t save a week that breaks this, and offers a fix instead.' },
+  guideline: { icon: 'information-circle', color: C.warnDark, bg: C.warnTint, border: C.warnLine, label: 'Guideline', note: 'RunnX warns you, but the choice is yours.' },
+  tip: { icon: 'bulb', color: C.successDark, bg: C.successTint, border: C.successLine, label: 'Tip', note: 'A short lesson, shown when it’s useful.' },
 };
 
 const EVIDENCE_NOTE: Record<Evidence, string> = {
@@ -55,10 +55,10 @@ export function RuleSheet({ id, onClose }: { id: string | null; onClose: () => v
           <Txt v="h2">{rule.title}</Txt>
           <Txt v="small" color={C.inkSoft}>{t.note}</Txt>
         </View>
-        <Section icon="help-circle" title="Why it matters" color="#3B82F6" text={rule.why} />
+        <Section icon="help-circle" title="Why it matters" color={C.info} text={rule.why} />
         {rule.how && <Section icon="footsteps" title="How to follow it" color={C.success} text={rule.how} />}
         <View style={{ backgroundColor: C.bg, borderRadius: R.md, padding: S.md, gap: 4 }}>
-          <Txt v="tiny" color={C.muted}>HOW SURE ARE WE</Txt>
+          <Txt v="tiny" color={C.muted}>How sure are we</Txt>
           <Txt v="small" color={C.inkSoft}>{EVIDENCE_NOTE[rule.evidence]}</Txt>
           {rule.source && <Txt v="tiny" color={C.muted}>Source: {rule.source}</Txt>}
         </View>
@@ -66,7 +66,6 @@ export function RuleSheet({ id, onClose }: { id: string | null; onClose: () => v
           title="All training principles"
           icon="school"
           variant="ghost"
-          color={C.xp}
           onPress={() => { onClose(); setTimeout(() => router.push('/principles'), 220); }}
         />
       </ScrollView>

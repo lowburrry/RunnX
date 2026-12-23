@@ -99,12 +99,12 @@ export default function Catalog() {
         </Txt>
 
         <View style={{ flexDirection: 'row', gap: S.sm, marginTop: S.lg }}>
-          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.sm, backgroundColor: '#fff', borderWidth: 2, borderColor: C.line, borderRadius: R.md, paddingHorizontal: S.md }}>
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.sm, backgroundColor: '#fff', borderWidth: 1, borderColor: C.line, borderRadius: R.md, paddingHorizontal: S.md }}>
             <Icon name="search" size={18} color={C.muted} />
             <TextInput value={query} onChangeText={setQuery} placeholder="Search workouts" placeholderTextColor={C.muted} accessibilityLabel="Search workouts" style={{ flex: 1, minWidth: 0, fontFamily: F.bold, fontSize: 16, color: C.ink, paddingVertical: 12 }} />
           </View>
           <Pressable onPress={() => { tap(); setFiltering(!filtering); }} accessibilityRole="button" accessibilityLabel="Filters" accessibilityState={{ expanded: filtering }}>
-            <View style={{ height: 50, paddingHorizontal: S.md, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: R.md, borderWidth: 2, borderColor: filtering || active ? C.brand : C.line, backgroundColor: filtering || active ? C.brandTint : '#fff' }}>
+            <View style={{ height: 50, paddingHorizontal: S.md, flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: R.md, borderWidth: 1, borderColor: filtering || active ? C.brand : C.line, backgroundColor: filtering || active ? C.brandTint : '#fff' }}>
               <Icon name="options" size={20} color={filtering || active ? C.brand : C.inkSoft} />
               {active > 0 && <Txt v="h3" color={C.brand} style={{ fontSize: 15 }}>{active}</Txt>}
             </View>
@@ -129,7 +129,7 @@ export default function Catalog() {
 
         {!searching && family === 'all' && (
           <View style={{ marginTop: S.lg }}>
-            <Button title="Make your own workout" icon="construct" variant="outline" color={C.xp} onPress={() => setBuilding(true)} />
+            <Button title="Make your own workout" icon="construct" variant="outline" onPress={() => setBuilding(true)} />
           </View>
         )}
 
@@ -149,7 +149,7 @@ export default function Catalog() {
             <Icon name="search" size={30} color={C.muted} />
             <Txt v="h3" center>Nothing matches that yet</Txt>
             <Txt v="small" color={C.inkSoft} center>Try fewer filters, or build exactly what you’re after.</Txt>
-            <Button title="Clear everything" size="md" variant="outline" color={C.brand} onPress={clear} />
+            <Button title="Clear everything" size="md" variant="outline" onPress={clear} />
           </Card>
         )}
 
@@ -202,8 +202,8 @@ function FilterRow<T extends string | number>({ title, options, value, onChange 
           const on = o.id === value;
           return (
             <Pressable key={o.id} onPress={() => { tap(); onChange(on ? undefined : o.id); }} accessibilityRole="checkbox" accessibilityLabel={`${title}: ${o.label}`} accessibilityState={{ checked: on }}>
-              <View style={{ paddingHorizontal: S.md, paddingVertical: 9, borderRadius: R.pill, borderWidth: 2, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.brandTint : '#fff' }}>
-                <Txt v="small" color={on ? C.brandDark : C.inkSoft} style={{ fontFamily: F.heavy }}>{o.label}</Txt>
+              <View style={{ paddingHorizontal: S.md, paddingVertical: 9, borderRadius: R.pill, borderWidth: 1, borderColor: on ? C.brand : C.line, backgroundColor: on ? C.brandTint : '#fff' }}>
+                <Txt v="small" color={on ? C.brandDark : C.inkSoft} style={{ fontFamily: F.bold }}>{o.label}</Txt>
               </View>
             </Pressable>
           );
@@ -227,10 +227,10 @@ function WorkoutCard({ item, onAdd, onDelete }: { item: Item; onAdd: () => void;
           <Txt v="small" color={C.inkSoft} numberOfLines={open ? undefined : 2}>{session.summary}</Txt>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
             <Pill text={LOAD_LABELS[load]} color={LOAD_COLOR[load]} tint={LOAD_COLOR[load] + '1F'} />
-            <Pill text={timeText(session)} color={C.inkSoft} tint={C.line} />
+            <Pill text={timeText(session)} color={C.inkSoft} tint={C.bg} />
             {xp > 1 && <Pill text={`×${xp.toFixed(2).replace(/0$/, '')} XP`} color={C.xp} tint={C.xpTint} />}
-            {v?.advanced && <Pill text="Advanced" color="#B45309" tint={C.warnTint} />}
-            {v?.raceFocus?.length ? <Pill text={v.raceFocus.map((r) => RACES.find((x) => x.id === r)?.label).join(' · ')} color="#0369A1" tint="#E5F6FE" /> : null}
+            {v?.advanced && <Pill text="Advanced" color={C.warnDark} tint={C.warnTint} />}
+            {v?.raceFocus?.length ? <Pill text={v.raceFocus.map((r) => RACES.find((x) => x.id === r)?.label).join(' · ')} color={C.shieldDark} tint={C.shieldTint} /> : null}
           </View>
         </View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={C.muted} />
@@ -242,14 +242,14 @@ function WorkoutCard({ item, onAdd, onDelete }: { item: Item; onAdd: () => void;
           </View>
           {v && <Txt v="small" color={C.ink}><Txt v="small" style={{ fontFamily: F.black }}>How to run it: </Txt>{v.howTo}</Txt>}
           {v && <Txt v="small" color={C.inkSoft}><Txt v="small" style={{ fontFamily: F.black }}>Why: </Txt>{v.why}</Txt>}
-          {alt && <Txt v="small" color="#B45309"><Txt v="small" style={{ fontFamily: F.black }}>Simpler option: </Txt>{alt.name}. {alt.summary}</Txt>}
+          {alt && <Txt v="small" color={C.warnDark}><Txt v="small" style={{ fontFamily: F.black }}>Simpler option: </Txt>{alt.name}. {alt.summary}</Txt>}
           {v && <Txt v="tiny" color={C.muted}>Source: {v.source} · Evidence: {v.evidence}</Txt>}
           {onDelete && <Button title="Delete this workout" icon="trash-outline" variant="ghost" color={C.muted} onPress={onDelete} />}
         </View>
       )}
       <Pressable onPress={() => { tap(); onAdd(); }} accessibilityRole="button" accessibilityLabel={`Add ${session.name} to my week`}>
         {({ pressed }) => (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: R.md, backgroundColor: pressed ? '#FFD9C6' : C.brandTint }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: R.md, backgroundColor: pressed ? C.brandLine : C.brandTint }}>
             <Icon name="calendar" size={17} color={C.brandDark} />
             <Txt v="small" color={C.brandDark} style={{ fontFamily: F.black }}>Add to my week</Txt>
           </View>
@@ -273,7 +273,7 @@ function Builder({ onDone }: { onDone: (made?: Session) => void }) {
     <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: S.md, flexGrow: 0 }} contentContainerStyle={{ gap: S.sm }}>
         {types.map((t) => (
-          <Chip key={t} label={CATALOG[t].short} selected={type === t} onPress={() => setType(t)} color={C.xp} />
+          <Chip key={t} label={CATALOG[t].short} selected={type === t} onPress={() => setType(t)} />
         ))}
       </ScrollView>
       <WorkoutEditor

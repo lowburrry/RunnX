@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, Easing } from 'react-native-reanimated';
 
-import { C, F, R, S, shade } from './theme';
+import { C, F, R, S, TABULAR } from './theme';
 
 /** Press feedback: a short, smooth settle rather than a bounce. */
 const PRESS_IN = { duration: 90, easing: Easing.out(Easing.quad) };
@@ -26,13 +26,13 @@ export function tap(kind: 'light' | 'medium' | 'success' | 'error' = 'light') {
 type TxtVariant = 'display' | 'h1' | 'h2' | 'h3' | 'body' | 'small' | 'label' | 'tiny';
 
 const TXT: Record<TxtVariant, TextStyle> = {
-  display: { fontFamily: F.black, fontSize: 40, lineHeight: 44, letterSpacing: -0.5 },
-  h1: { fontFamily: F.black, fontSize: 28, lineHeight: 34, letterSpacing: -0.3 },
-  h2: { fontFamily: F.heavy, fontSize: 22, lineHeight: 28 },
-  h3: { fontFamily: F.heavy, fontSize: 17, lineHeight: 22 },
-  body: { fontFamily: F.regular, fontSize: 16, lineHeight: 22 },
-  small: { fontFamily: F.regular, fontSize: 14, lineHeight: 19 },
-  label: { fontFamily: F.heavy, fontSize: 13, lineHeight: 16, letterSpacing: 0.6, textTransform: 'uppercase' },
+  display: { ...TABULAR, fontFamily: F.black, fontSize: 36, lineHeight: 42, letterSpacing: -1 },
+  h1: { fontFamily: F.black, fontSize: 26, lineHeight: 32, letterSpacing: -0.6 },
+  h2: { fontFamily: F.bold, fontSize: 20, lineHeight: 26, letterSpacing: -0.4 },
+  h3: { fontFamily: F.bold, fontSize: 16, lineHeight: 22, letterSpacing: -0.2 },
+  body: { fontFamily: F.regular, fontSize: 15, lineHeight: 22 },
+  small: { fontFamily: F.regular, fontSize: 13.5, lineHeight: 19 },
+  label: { fontFamily: F.bold, fontSize: 13, lineHeight: 16 },
   tiny: { fontFamily: F.bold, fontSize: 11, lineHeight: 14 },
 };
 
@@ -44,16 +44,14 @@ export function Txt({ v = 'body', color = C.ink, style, children, center, number
   );
 }
 
-/**
- * Chunky 3D button. The face sits on a darker lip and sinks into it when pressed.
- */
+/** Flat button. It darkens and settles slightly while pressed. */
 export function Button({
   title,
   onPress,
-  color = C.brand,
+  variant = 'solid',
+  color = variant === 'solid' ? C.brand : C.ink,
   textColor = '#fff',
   icon,
-  variant = 'solid',
   size = 'lg',
   disabled,
   style,
@@ -69,11 +67,10 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const press = useSharedValue(0);
-  const lip = size === 'lg' ? 5 : 4;
-  const face = useAnimatedStyle(() => ({ transform: [{ translateY: press.value * (lip - 1) }] }));
+  const face = useAnimatedStyle(() => ({ transform: [{ scale: 1 - press.value * 0.015 }] }));
+  const dim = useAnimatedStyle(() => ({ opacity: press.value * 0.1 }));
   const solid = variant === 'solid';
   const bg = disabled ? C.line : solid ? color : '#fff';
-  const lipColor = disabled ? C.lineDark : solid ? shade(color, 0.2) : C.line;
   const fg = disabled ? C.muted : solid ? textColor : color;
 
   if (variant === 'ghost') {
@@ -82,7 +79,7 @@ export function Button({
         {({ pressed }) => (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed ? 0.6 : 1 }}>
             {icon && <Icon name={icon} size={18} color={color} />}
-            <Txt v="label" color={color}>{title}</Txt>
+            <Txt v="label" color={color} style={{ fontSize: 14.5 }}>{title}</Txt>
           </View>
         )}
       </Pressable>
@@ -95,36 +92,39 @@ export function Button({
       onPressIn={() => { press.value = withTiming(1, PRESS_IN); }}
       onPressOut={() => { press.value = withTiming(0, PRESS_OUT); }}
       onPress={() => { tap('medium'); onPress?.(); }}
-      style={[{ borderRadius: R.md, backgroundColor: lipColor, paddingBottom: lip }, style]}>
+      style={style}>
       <Animated.View
         style={[
           {
             backgroundColor: bg,
             borderRadius: R.md,
-            paddingVertical: size === 'lg' ? 15 : 10,
+            minHeight: size === 'lg' ? 52 : 40,
+            paddingVertical: size === 'lg' ? 14 : 10,
             paddingHorizontal: S.lg,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 8,
-            borderWidth: solid ? 0 : 2,
-            borderColor: C.line,
+            borderWidth: solid ? 0 : 1,
+            borderColor: C.lineDark,
+            overflow: 'hidden',
           },
           face,
         ]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: C.ink }, dim]} />
         {icon && <Icon name={icon} size={size === 'lg' ? 20 : 17} color={fg} />}
-        <Txt v="label" color={fg} style={{ fontSize: size === 'lg' ? 15 : 13 }}>{title}</Txt>
+        <Txt v="label" color={fg} style={{ fontSize: size === 'lg' ? 16 : 14, lineHeight: size === 'lg' ? 20 : 18 }}>{title}</Txt>
       </Animated.View>
     </Pressable>
   );
 }
 
-/** Rounded card with a soft lip, Duolingo-style. Pressable when onPress is given. */
+/** White card with a hairline edge. Pressable when onPress is given. */
 export function Card({ children, style, onPress, color = C.card, border = C.line }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; color?: string; border?: string }) {
   const press = useSharedValue(0);
   const anim = useAnimatedStyle(() => ({ transform: [{ translateY: press.value * 1.5 }] }));
   const body = (
-    <Animated.View style={[styles.card, { backgroundColor: color, borderColor: border, borderBottomColor: shade(border === C.line ? C.lineDark : border, 0.08) }, anim, style]}>
+    <Animated.View style={[styles.card, { backgroundColor: color, borderColor: border }, anim, style]}>
       {children}
     </Animated.View>
   );
@@ -148,8 +148,8 @@ export function Pill({ icon, text, color, tint, style }: { icon?: string; text: 
   );
 }
 
-/** Animated progress bar with a glossy highlight. */
-export function ProgressBar({ value, color = C.success, height = 14, track = C.line }: { value: number; color?: string; height?: number; track?: string }) {
+/** Animated progress bar. */
+export function ProgressBar({ value, color = C.success, height = 10, track = C.line }: { value: number; color?: string; height?: number; track?: string }) {
   const w = useSharedValue(0);
   useEffect(() => {
     w.value = withSpring(Math.max(0, Math.min(1, value)), { damping: 16, stiffness: 120 });
@@ -157,14 +157,12 @@ export function ProgressBar({ value, color = C.success, height = 14, track = C.l
   const fill = useAnimatedStyle(() => ({ width: `${w.value * 100}%` }));
   return (
     <View style={{ height, borderRadius: height, backgroundColor: track, overflow: 'hidden' }}>
-      <Animated.View style={[{ height: '100%', borderRadius: height, backgroundColor: color }, fill]}>
-        <View style={{ position: 'absolute', top: height * 0.22, left: height * 0.5, right: height * 0.5, height: Math.max(2, height * 0.22), borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.35)' }} />
-      </Animated.View>
+      <Animated.View style={[{ height: '100%', borderRadius: height, backgroundColor: color }, fill]} />
     </View>
   );
 }
 
-/** Big selectable answer card used in onboarding and settings. Pops when picked. */
+/** Big selectable answer card used in onboarding and settings. */
 export function OptionCard({ selected, onPress, title, subtitle, icon, color = C.brand, compact }: { selected: boolean; onPress: () => void; title: string; subtitle?: string; icon?: string; color?: string; compact?: boolean }) {
   const s = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
@@ -179,7 +177,7 @@ export function OptionCard({ selected, onPress, title, subtitle, icon, color = C
         style={[
           styles.option,
           compact && { paddingVertical: 12 },
-          selected && { borderColor: color, backgroundColor: color + '14', borderBottomColor: shade(color, 0.1) },
+          selected && { borderColor: color, backgroundColor: color + '0F' },
           anim,
         ]}>
         {icon && (
@@ -188,7 +186,7 @@ export function OptionCard({ selected, onPress, title, subtitle, icon, color = C
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Txt v="h3" color={selected ? shade(color, 0.15) : C.ink}>{title}</Txt>
+          <Txt v="h3" color={C.ink}>{title}</Txt>
           {subtitle && <Txt v="small" color={C.inkSoft}>{subtitle}</Txt>}
         </View>
       </Animated.View>
@@ -206,7 +204,7 @@ export function Chip({ label, selected, onPress, color = C.brand }: { label: str
         s.set(withSequence(withTiming(0.96, PRESS_IN), withTiming(1, PRESS_OUT)));
         onPress();
       }}>
-      <Animated.View style={[styles.chip, selected && { backgroundColor: color, borderColor: shade(color, 0.15) }, anim]}>
+      <Animated.View style={[styles.chip, selected && { backgroundColor: color, borderColor: color }, anim]}>
         <Txt v="h3" color={selected ? '#fff' : C.inkSoft} style={{ fontSize: 15 }}>{label}</Txt>
       </Animated.View>
     </Pressable>
@@ -254,31 +252,27 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
 const styles = StyleSheet.create({
   card: {
     borderRadius: R.lg,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1,
     padding: S.lg,
   },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: S.md,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1,
     borderColor: C.line,
-    borderBottomColor: C.lineDark,
     backgroundColor: '#fff',
     borderRadius: R.lg,
     paddingVertical: 16,
     paddingHorizontal: S.lg,
   },
-  optionIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  optionIcon: { width: 44, height: 44, borderRadius: R.md, alignItems: 'center', justifyContent: 'center' },
   chip: {
     minWidth: 48,
     height: 48,
     paddingHorizontal: 14,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderRadius: R.md,
+    borderWidth: 1,
     borderColor: C.line,
     backgroundColor: '#fff',
     alignItems: 'center',

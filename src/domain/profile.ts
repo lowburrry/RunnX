@@ -77,10 +77,10 @@ export interface Badge {
 
 export function badges(m: Marks): Badge[] {
   return [
-    { id: 'ran', title: 'First steps', how: 'Finish your first run', icon: 'footsteps', color: '#22C55E', earned: m.ran },
-    ...STREAK_STEPS.map((n) => ({ id: `streak-${n}`, title: `${n} in a row`, how: `Keep ${n} weeks in a row`, icon: 'flame', color: '#FF9600', earned: m.best >= n })),
-    ...KEPT_STEPS.map((n) => ({ id: `kept-${n}`, title: `${n} weeks`, how: `Keep ${n} weeks in total. A break never wipes these out`, icon: 'calendar', color: '#3B82F6', earned: m.kept >= n })),
-    { id: 'comeback', title: 'Comeback', how: 'Keep a week after missing one', icon: 'refresh', color: '#6C5CE7', earned: m.comeback },
+    { id: 'ran', title: 'First steps', how: 'Finish your first run', icon: 'footsteps', color: '#2B965A', earned: m.ran },
+    ...STREAK_STEPS.map((n) => ({ id: `streak-${n}`, title: `${n} in a row`, how: `Keep ${n} weeks in a row`, icon: 'flame', color: '#F08A12', earned: m.best >= n })),
+    ...KEPT_STEPS.map((n) => ({ id: `kept-${n}`, title: `${n} weeks`, how: `Keep ${n} weeks in total. A break never wipes these out`, icon: 'calendar', color: '#3069BF', earned: m.kept >= n })),
+    { id: 'comeback', title: 'Comeback', how: 'Keep a week after missing one', icon: 'refresh', color: '#5A4BB5', earned: m.comeback },
   ];
 }
 

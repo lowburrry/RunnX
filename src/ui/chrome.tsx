@@ -10,15 +10,16 @@ import { useDerived } from '@/state/store';
 
 import { Flame, Ring, Shield } from './graphics';
 import { Card, Icon, Txt, tap } from './kit';
+import { LOGO_ORANGE, LogoX } from './logo';
 import { C, F, S, shade } from './theme';
 
 /** How each week looks in the streak overview and calendar. */
 export const WEEK_STYLE: Record<WeekStatus, { label: string; bg: string; band: string; icon?: string; fg: string }> = {
-  kept: { label: 'Kept', bg: C.flame, band: '#FFEFD6', icon: 'flame', fg: '#fff' },
-  protected: { label: 'Protected', bg: C.shield, band: '#D3EFFD', icon: 'shield-checkmark', fg: '#fff' },
-  missed: { label: 'Missed', bg: C.line, band: '#F1F2F4', icon: 'close', fg: C.muted },
+  kept: { label: 'Kept', bg: C.flame, band: '#FBEBD5', icon: 'flame', fg: '#fff' },
+  protected: { label: 'Protected', bg: C.shield, band: '#DCECF5', icon: 'shield-checkmark', fg: '#fff' },
+  missed: { label: 'Missed', bg: C.line, band: C.bg, icon: 'close', fg: C.muted },
   'in-progress': { label: 'In progress', bg: C.brandTint, band: C.brandTint, icon: 'ellipsis-horizontal', fg: C.brand },
-  paused: { label: 'Paused', bg: '#E0E7FF', band: '#EEF1FF', icon: 'pause', fg: '#6366F1' },
+  paused: { label: 'Paused', bg: C.shieldLine, band: C.shieldTint, icon: 'pause', fg: C.shieldDark },
   upcoming: { label: 'Coming up', bg: C.bg, band: 'transparent', fg: C.lineDark },
 };
 
@@ -38,24 +39,24 @@ export function Screen({ children, contentStyle, scroll = true, scrollRef, bg = 
   );
 }
 
-/** Duolingo-style status bar: streak, protectors, level. */
+/** Status bar: streak, protectors, level. */
 export function StatusBar() {
   const d = useDerived();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: S.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }] }}>
-          <Txt v="h3" color="#fff" style={{ fontFamily: F.black, fontSize: 18 }}>X</Txt>
+        <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: LOGO_ORANGE, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-8deg' }] }}>
+          <LogoX size={18} />
         </View>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.lg }}>
         <BarLink href="/streak" label={`${d.streak} week streak`}>
           <Flame size={24} lit={d.streak > 0} />
-          <Txt v="h3" color={d.streak > 0 ? C.flame : C.muted}>{d.streak}</Txt>
+          <Txt v="h3" color={d.streak > 0 ? C.flameDeep : C.muted}>{d.streak}</Txt>
         </BarLink>
         <BarLink href="/streak" label={`${d.protectors} streak protectors`}>
           <Shield size={22} filled={d.protectors > 0} />
-          <Txt v="h3" color={d.protectors > 0 ? C.shield : C.muted}>{d.protectors}</Txt>
+          <Txt v="h3" color={d.protectors > 0 ? C.ink : C.muted}>{d.protectors}</Txt>
         </BarLink>
         <BarLink href="/level" label={`Level ${d.level.level}`}>
           <LevelBadge level={d.level.level} progress={d.level.into / d.level.span} />
@@ -77,12 +78,12 @@ function BarLink({ href, label, children }: { href: '/streak' | '/level'; label:
 function LevelBadge({ level, progress }: { level: number; progress: number }) {
   return (
     <View style={{ width: 42, height: 42 }}>
-      <Ring size={42} stroke={4} value={progress} color={C.xp} track="#D6D0FF">
-        <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.xp, borderBottomWidth: 3, borderBottomColor: shade(C.xp, 0.25), alignItems: 'center', justifyContent: 'center' }}>
+      <Ring size={42} stroke={4} value={progress} color={C.level} track={C.levelLine}>
+        <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: C.level, borderBottomWidth: 3, borderBottomColor: shade(C.level, 0.25), alignItems: 'center', justifyContent: 'center' }}>
           <Txt v="h3" color="#fff" style={{ fontFamily: F.black, fontSize: level > 99 ? 11 : 15, lineHeight: 18 }}>{level}</Txt>
         </View>
       </Ring>
-      <View style={{ position: 'absolute', right: -4, bottom: -2, width: 17, height: 17, borderRadius: 9, backgroundColor: '#FFC800', borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ position: 'absolute', right: -4, bottom: -2, width: 17, height: 17, borderRadius: 9, backgroundColor: C.star, borderWidth: 2, borderColor: C.bg, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="star" size={9} color="#fff" />
       </View>
     </View>
@@ -94,7 +95,7 @@ export function StreakCard({ onPress }: { onPress?: () => void }) {
   const d = useDerived();
   const toNext = PROTECTOR_EVERY - (d.keptTotal % PROTECTOR_EVERY);
   return (
-    <Card color={C.brandTint} border="#FFD2BD" onPress={onPress} style={{ gap: S.md }}>
+    <Card color={C.brandTint} border={C.brandLine} onPress={onPress} style={{ gap: S.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
         <Flame size={60} lit={d.streak > 0} />
         <View style={{ flex: 1 }}>
@@ -146,12 +147,12 @@ export function Sheet({ visible, onClose, children, title }: { visible: boolean;
   };
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={close}>
-      <Animated.View style={[{ flex: 1, backgroundColor: 'rgba(17,24,39,0.45)' }, dim]}>
+      <Animated.View style={[{ flex: 1, backgroundColor: 'rgba(28,25,23,0.5)' }, dim]}>
         <Pressable style={{ flex: 1 }} onPress={close} />
       </Animated.View>
       <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' }, sheet]}>
-        <View style={{ width: '100%', maxWidth: 560, backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: S.xl, paddingBottom: 40 }}>
-          <View style={{ alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.line, marginBottom: S.lg }} />
+        <View style={{ width: '100%', maxWidth: 560, backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: S.xl, paddingBottom: 40 }}>
+          <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: C.lineDark, marginBottom: S.lg }} />
           {title && <Txt v="h2" style={{ marginBottom: S.lg }}>{title}</Txt>}
           {children}
         </View>

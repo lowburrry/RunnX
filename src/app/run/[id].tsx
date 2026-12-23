@@ -21,7 +21,7 @@ import { Stat } from '@/ui/graphics';
 import { Button, Card, Icon, Pill, Rise, SectionTitle, Txt, tap } from '@/ui/kit';
 import { stepColor } from '@/ui/recordViews';
 import { CurveChart, RouteLine } from '@/ui/runCharts';
-import { C, F, R, S } from '@/ui/theme';
+import { C, F, R, S, TABULAR } from '@/ui/theme';
 
 const WEB = Platform.OS === 'web';
 const EFFORT = ['', 'very easy', 'easy', 'steady', 'hard', 'all out'];
@@ -75,22 +75,22 @@ export default function RunDetail() {
       <Rise>
         <Card style={{ gap: S.lg }}>
           <View style={{ flexDirection: 'row' }}>
-            <Stat value={run.distanceKm ? run.distanceKm.toFixed(2) : '–'} label="KM" color={color} />
-            <Stat value={formatDuration(moving)} label={stood > 5 ? 'MOVING' : 'TIME'} />
-            <Stat value={run.distanceKm ? formatDuration(moving / run.distanceKm) : '–'} label="PER KM" />
+            <Stat value={run.distanceKm ? run.distanceKm.toFixed(2) : '–'} label="km" color={color} />
+            <Stat value={formatDuration(moving)} label={stood > 5 ? 'Moving' : 'Time'} />
+            <Stat value={run.distanceKm ? formatDuration(moving / run.distanceKm) : '–'} label="Per km" />
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, justifyContent: 'center' }}>
             <Pill icon="star" text={`+${run.xp} XP`} color={C.xp} tint={C.xpTint} />
             {stood > 5 && <Pill icon="time" text={`${formatDuration(run.durationMin * 60)} with stops`} color={C.inkSoft} tint={C.bg} />}
             {run.elevationGainM !== undefined && <Pill icon="trending-up" text={`${run.elevationGainM} m up${run.elevationLossM === undefined ? '' : `, ${run.elevationLossM} m down`}`} color={C.inkSoft} tint={C.bg} />}
-            {!!run.avgHr && <Pill icon="heart" text={`${run.avgHr} bpm`} color="#E11D48" tint="#FDEAF0" />}
+            {!!run.avgHr && <Pill icon="heart" text={`${run.avgHr} bpm`} color="#B3263F" tint={C.dangerTint} />}
             {!!run.effort && <Pill icon="happy" text={`Felt ${EFFORT[run.effort]}`} color={C.inkSoft} tint={C.bg} />}
           </View>
         </Card>
       </Rise>
 
       {planned && <AgainstPlan run={run} planned={planned} />}
-      {run.distanceKm > 0 && <Button title="Share this run" icon="share-social" color={C.xp} onPress={() => setSharing(true)} />}
+      {run.distanceKm > 0 && <Button title="Share this run" icon="share-social" onPress={() => setSharing(true)} />}
 
       {route && route.lines.length > 0 ? (
         <Card style={{ gap: S.md }}>
@@ -115,7 +115,7 @@ export default function RunDetail() {
       {height.length > 1 && (
         <Card style={{ gap: S.md }}>
           <Heading title="Height" info="Metres above sea level, from your phone. It only shows when the phone measured height precisely for nearly the whole run." />
-          <CurveChart points={height} color="#0EA5E9" minSpan={20} format={(n) => `${Math.round(n)} m`} height={100} />
+          <CurveChart points={height} color={C.shield} minSpan={20} format={(n) => `${Math.round(n)} m`} height={100} />
         </Card>
       )}
 
@@ -155,7 +155,7 @@ function RemoveRoute({ onRemove }: { onRemove: () => void }) {
 function AgainstPlan({ run, planned }: { run: FinishedRun; planned: PlannedWorkout }) {
   const full = completionOf(planned, run) >= 1;
   return (
-    <Card color={full ? C.successTint : C.warnTint} border={full ? '#BBF0CF' : '#FCD9A0'} onPress={() => router.push(`/workout/${planned.id}`)} style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
+    <Card color={full ? C.successTint : C.warnTint} border={full ? C.successLine : C.warnLine} onPress={() => router.push(`/workout/${planned.id}`)} style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
       <Icon name={full ? 'checkmark-circle' : 'footsteps'} size={24} color={full ? C.success : C.warn} />
       <View style={{ flex: 1 }}>
         <Txt v="h3">{full ? 'You did what you planned' : 'Part of the plan, done'}</Txt>
@@ -178,7 +178,7 @@ function StepResults({ run, planned }: { run: FinishedRun; planned?: PlannedWork
           const done = !want ? undefined : metres ? s.distanceKm * 1000 >= metres * 0.95 : s.sec * 1000 >= stepMs(want)! * 0.95;
           const rep = want && s.kind === 'run' ? repOf(plan, i) : null;
           return (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, backgroundColor: '#fff', borderRadius: R.md, borderWidth: 2, borderColor: C.line, padding: S.md }}>
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, backgroundColor: '#fff', borderRadius: R.md, borderWidth: 1, borderColor: C.line, padding: S.md }}>
               <View style={{ width: 8, alignSelf: 'stretch', borderRadius: 4, backgroundColor: stepColor(s.kind, planned?.type ?? 'intervals') }} />
               <View style={{ flex: 1 }}>
                 <Txt v="h3" style={{ fontSize: 15 }}>{rep ? `${rep.rep}. ` : ''}{s.label}</Txt>
@@ -210,7 +210,7 @@ function Splits({ splits, color }: { splits: NonNullable<FinishedRun['splits']>;
           <View style={{ flex: 1, height: 22, borderRadius: 8, backgroundColor: C.bg }}>
             <View style={{ height: '100%', width: `${Math.max(12, (fastest / paces[i]) ** 2 * 100)}%`, borderRadius: 8, backgroundColor: color, opacity: paces[i] === fastest && splits.length > 1 ? 1 : 0.55 }} />
           </View>
-          <Txt v="small" style={{ width: 48, textAlign: 'right', fontFamily: F.bold }}>{formatDuration(paces[i])}</Txt>
+          <Txt v="small" style={{ ...TABULAR, width: 48, textAlign: 'right', fontFamily: F.bold }}>{formatDuration(paces[i])}</Txt>
           {climb && <Txt v="tiny" color={C.muted} style={{ width: 40, textAlign: 'right' }}>{s.elevationM === undefined ? '' : `${s.elevationM > 0 ? '+' : ''}${s.elevationM} m`}</Txt>}
         </View>
       ))}
@@ -269,7 +269,7 @@ function ShareSheet({ run, title, color, route, onClose }: { run: FinishedRun; t
             <Switch accessibilityLabel="Show my route" value={withRoute} onValueChange={(value) => { setSaved(false); setWithRoute(value); }} trackColor={{ true: C.success, false: C.line }} />
           </View>
         )}
-        <Button title="Share" icon="share-social" color={C.xp} disabled={WEB && !picture} onPress={() => { shareCard(card, picture).then((o) => setSaved(o === 'downloaded')).catch(() => {}); }} />
+        <Button title="Share" icon="share-social" disabled={WEB && !picture} onPress={() => { shareCard(card, picture).then((o) => setSaved(o === 'downloaded')).catch(() => {}); }} />
         {saved && <Txt v="small" color={C.successDark} center>Saved to your downloads.</Txt>}
       </View>
     </Sheet>

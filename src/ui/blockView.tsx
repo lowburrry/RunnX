@@ -55,7 +55,7 @@ function NoBlock() {
           <Txt v="h2" center>A block leads somewhere</Txt>
           <Txt v="body" color={C.inkSoft} center>It’s the run-up to a race, or a time you’d love to run. No challenge right now, so your weeks simply roll on. That’s a great way to run too.</Txt>
         </View>
-        <Button title="Set a challenge" icon="flag" color={C.flame} onPress={() => router.push('/challenge')} />
+        <Button title="Set a challenge" icon="flag" onPress={() => router.push('/challenge')} />
       </Card>
       <Txt v="small" color={C.muted} center>Any distance, any level. You can change or end it whenever you like.</Txt>
     </Rise>
@@ -109,12 +109,12 @@ function Hero({ block, today }: { block: Block; today: string }) {
           <View style={{ flex: 1, gap: 2 }}>
             <Txt v="label" color={C.flame}>{dayAndDate(race.date, today)}</Txt>
             <Txt v="h2" color="#fff">{block.name}</Txt>
-            {race.targetTime && <Txt v="small" color="#C9C7E6">Aiming for {race.targetTime}</Txt>}
+            {race.targetTime && <Txt v="small" color={C.nightText}>Aiming for {race.targetTime}</Txt>}
           </View>
           {status === 'running' || status === 'before' ? (
             <View style={{ alignItems: 'center' }}>
               <Txt v="display" color="#fff">{block.daysToGo}</Txt>
-              <Txt v="label" color="#A5A3C8">{block.daysToGo === 1 ? 'day' : 'days'}</Txt>
+              <Txt v="label" color={C.nightMuted}>{block.daysToGo === 1 ? 'day' : 'days'}</Txt>
             </View>
           ) : (
             <Icon name="trophy" size={44} color={C.flame} />
@@ -122,7 +122,7 @@ function Hero({ block, today }: { block: Block; today: string }) {
         </View>
         <PhaseTrack block={block} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-          <Txt v="small" color="#C9C7E6" style={{ flex: 1 }}>{line}</Txt>
+          <Txt v="small" color={C.nightText} style={{ flex: 1 }}>{line}</Txt>
           <Button title={status === 'after' ? 'Look back' : 'Edit'} icon={status === 'after' ? 'ribbon' : 'create-outline'} variant="ghost" color="#fff" onPress={() => router.push('/challenge')} />
         </View>
       </Card>
@@ -231,10 +231,10 @@ function AboutChart() {
       </Pressable>
       <Sheet visible={open} onClose={() => setOpen(false)} title="How to read your block">
         <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: S.lg }}>
-          <InfoRow icon="bar-chart" color="#3B82F6" title="Solid bars are yours" text="See the time you ran or still have planned. The dark part estimates hard running from the workout steps; the race itself is separate." />
-          <InfoRow icon="contrast" color="#3B82F6" title="Faded bars are typical" text="How a block like this often grows, starting from what you run now. It’s a picture, not a target." />
+          <InfoRow icon="bar-chart" color={C.info} title="Solid bars are yours" text="See the time you ran or still have planned. The dark part estimates hard running from the workout steps; the race itself is separate." />
+          <InfoRow icon="contrast" color={C.info} title="Faded bars are typical" text="How a block like this often grows, starting from what you run now. It’s a picture, not a target." />
           <InfoRow icon="leaf" color={C.success} title="Lighter weeks" text="Every fourth week eases off. That’s when your body catches up, and it never costs your streak." />
-          <InfoRow icon="trending-down" color="#A855F7" title="Why it drops at the end" text="Rested legs run faster. The training is already in them." />
+          <InfoRow icon="trending-down" color={C.info} title="Why it drops at the end" text="Rested legs run faster. The training is already in them." />
         </ScrollView>
       </Sheet>
     </>
@@ -300,11 +300,11 @@ function WeekPanel({ block, week, load, typical, onPhase, onOpen, children }: { 
       {look && (
         <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}>
           <Icon name="alert-circle" size={18} color={C.warn} />
-          <Txt v="small" color="#B45309" style={{ flex: 1, fontFamily: F.bold }}>Something in this week could use a look. Open it to see why.</Txt>
+          <Txt v="small" color={C.warnDark} style={{ flex: 1, fontFamily: F.bold }}>Something in this week could use a look. Open it to see why.</Txt>
         </View>
       )}
       {children}
-      <Button title={load.ran ? 'See this week' : 'Open this week'} icon="calendar" size="md" color="#3B82F6" onPress={onOpen} />
+      <Button title={load.ran ? 'See this week' : 'Open this week'} icon="calendar" size="md" onPress={onOpen} />
     </Card>
   );
 }
@@ -323,7 +323,7 @@ export function PhaseList({ block, onPress }: { block: Block; onPress: (p: Phase
         return (
           <Rise key={p.name} delay={i * 60}>
             <Card onPress={() => onPress(p.name)} border={now ? info.color : C.line} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }}>
-              <View style={{ width: 42, height: 42, borderRadius: 14, backgroundColor: info.color, borderBottomWidth: 3, borderBottomColor: shade(info.color, 0.2), alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 42, height: 42, borderRadius: R.md, backgroundColor: info.color, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={info.icon} size={21} color="#fff" />
               </View>
               <View style={{ flex: 1 }}>
@@ -352,7 +352,7 @@ export function PhaseSheet({ phase, block, onClose }: { phase: PhaseName | null;
     <Sheet visible onClose={onClose}>
       <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: S.lg }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-          <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: info.color, borderBottomWidth: 4, borderBottomColor: shade(info.color, 0.2), alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 52, height: 52, borderRadius: R.md, backgroundColor: info.color, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={info.icon} size={27} color="#fff" />
           </View>
           <View style={{ flex: 1 }}>
@@ -360,14 +360,14 @@ export function PhaseSheet({ phase, block, onClose }: { phase: PhaseName | null;
             <Txt v="body" color={C.inkSoft}>{info.line}</Txt>
           </View>
         </View>
-        <InfoRow icon="help-circle" color="#3B82F6" title="What it’s for" text={info.why} />
+        <InfoRow icon="help-circle" color={C.info} title="What it’s for" text={info.why} />
         <InfoRow
           icon="footsteps"
           color={C.success}
           title={easyOnly ? 'What to run' : `Runs that fit a ${distanceName(block.race.distance)}`}
           text={easyOnly ? 'New to running? Keep every run easy, in every phase. The phases still shape how much you run.' : info.sessions[block.race.distance]}
         />
-        <InfoRow icon="school" color={C.xp} title="How sure are we?" text={info.sure} />
+        <InfoRow icon="school" color={C.info} title="How sure are we?" text={info.sure} />
       </ScrollView>
     </Sheet>
   );

@@ -1,21 +1,22 @@
-import { Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black, useFonts } from '@expo-google-fonts/nunito';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import '@/lib/location';
 import { StoreProvider, useStore } from '@/state/store';
 import { ReminderSync } from '@/ui/reminders';
-import { C } from '@/ui/theme';
+import { C, FONT_FILES } from '@/ui/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function Root() {
   const { ready } = useStore();
-  const [fontsLoaded] = useFonts({ Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold, Nunito_900Black, ...Ionicons.font });
+  const [fontsLoaded] = useFonts({ ...FONT_FILES, ...Ionicons.font });
 
   useEffect(() => {
     if (ready && fontsLoaded) SplashScreen.hideAsync().catch(() => {});
@@ -46,7 +47,10 @@ export default function Layout() {
       <StoreProvider>
         <ReminderSync />
         <StatusBar style="dark" />
-        <Root />
+        {/* Expo Router's own provider reports zero insets on web, which puts buttons under the home indicator. */}
+        <SafeAreaProvider>
+          <Root />
+        </SafeAreaProvider>
       </StoreProvider>
     </GestureHandlerRootView>
   );

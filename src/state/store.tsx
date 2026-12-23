@@ -72,6 +72,8 @@ interface State {
   pausedWeeks: number[];
   /** Workouts the runner made themselves, by category. */
   customWorkouts: CustomWorkout[];
+  /** Suggested sessions the runner turned down, by the start date of their week. */
+  dismissedIdeas: Record<string, string[]>;
   /** Extra distances (km) to track personal bests for, besides the standard ones. */
   prDistances: number[];
   /** RunnX's memory of the runner's ability, recalibrated from every run. */
@@ -121,6 +123,8 @@ type Action =
   | { type: 'swap'; id: string; to: WorkoutType }
   | { type: 'saveCustomWorkout'; workout: CustomWorkout }
   | { type: 'removeCustomWorkout'; id: string }
+  | { type: 'dismissIdea'; week: string; id: string }
+  | { type: 'restoreIdeas'; week: string }
   | { type: 'addPrDistance'; km: number }
   | { type: 'removePrDistance'; km: number }
   | { type: 'setReminders'; on: boolean }
@@ -151,6 +155,7 @@ const initialState: State = {
   league: [],
   pausedWeeks: [],
   customWorkouts: [],
+  dismissedIdeas: {},
   prDistances: [],
   profile: null,
 };
@@ -395,6 +400,12 @@ function reducer(state: State, action: Action): State {
       return { ...state, customWorkouts: [...state.customWorkouts.filter((c) => c.id !== action.workout.id), action.workout] };
     case 'removeCustomWorkout':
       return { ...state, customWorkouts: state.customWorkouts.filter((c) => c.id !== action.id) };
+    case 'dismissIdea': {
+      const upcoming = Object.entries(state.dismissedIdeas).filter(([week]) => week >= mondayOf(today));
+      return { ...state, dismissedIdeas: { ...Object.fromEntries(upcoming), [action.week]: [...(state.dismissedIdeas[action.week] ?? []), action.id] } };
+    }
+    case 'restoreIdeas':
+      return { ...state, dismissedIdeas: { ...state.dismissedIdeas, [action.week]: [] } };
     case 'addPrDistance':
       return state.prDistances.includes(action.km) ? state : { ...state, prDistances: [...state.prDistances, action.km].sort((x, y) => x - y) };
     case 'removePrDistance':

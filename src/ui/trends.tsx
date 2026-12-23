@@ -10,11 +10,11 @@ import { TREND_RUNS, amount, clock, paceWeeks, takeaway, type Picture, type Tren
 import { Sheet, WEEK_STYLE } from './chrome';
 import { InfoRow } from './compass';
 import { Card, Icon, Txt, tap } from './kit';
-import { C, F, S, shade } from './theme';
+import { C, F, R, S, shade } from './theme';
 
 const TRENDS: Record<TrendId, { title: string; icon: string; color: string; what: string; why: string; how: string }> = {
   longest: {
-    title: 'Longest run', icon: 'trail-sign', color: '#3B82F6',
+    title: 'Longest run', icon: 'trail-sign', color: C.info,
     what: 'The longest single run in each week.',
     why: 'Being able to keep going is the clearest sign of growing fitness, at any speed.',
     how: 'Let it climb a little at a time, about 10% at most. Weeks that dip are rest doing its job.',
@@ -55,7 +55,7 @@ function pointsFor(id: TrendId, p: Picture): Point[] {
     if (id === 'longest') return { week, value: week.longest, color };
     if (id === 'pace') return { week, value: week.pace, color };
     if (id === 'distance') return { week, value: week.distance, marker: week.planned, color };
-    return { week, value: week.runs, marker: week.target, color: week.status === 'kept' ? C.flame : week.status === 'protected' ? C.shield : week.status === 'paused' ? '#A5B4FC' : '#C9C3F7' };
+    return { week, value: week.runs, marker: week.target, color: week.status === 'kept' ? C.flame : week.status === 'protected' ? C.shield : week.status === 'paused' ? C.xpLine : C.xpLine };
   });
 }
 
@@ -116,7 +116,7 @@ function TrendTile({ id, picture, onPress }: { id: TrendId; picture: Picture; on
         </>
       ) : (
         <>
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderStyle: 'dashed', borderColor: C.line, borderRadius: 12 }}>
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.line, borderRadius: 12 }}>
             <Icon name={t.icon} size={26} color={C.lineDark} />
           </View>
           <Txt v="tiny" color={C.muted} style={{ fontSize: 12, lineHeight: 15 }}>{waiting(id, picture)}</Txt>
@@ -160,7 +160,7 @@ function Detail({ id, picture }: { id: TrendId; picture: Picture }) {
     <View style={{ gap: S.md }}>
       {text && <Txt v="body" style={{ fontFamily: F.bold }}>{text}</Txt>}
       <Chart id={id} picture={picture} height={150} axis picked={picked} onPick={setPicked} />
-      <View style={{ backgroundColor: C.bg, borderRadius: 14, padding: S.md }}>
+      <View style={{ backgroundColor: C.bg, borderRadius: R.md, padding: S.md }}>
         <Txt v="h3" style={{ fontSize: 15 }}>{current ? 'This week so far' : `Week of ${prettyDate(w.week.start)}`}</Txt>
         <Txt v="small" color={C.inkSoft}>{weekLine(id, w, picture, current)}</Txt>
       </View>

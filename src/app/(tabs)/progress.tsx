@@ -15,7 +15,7 @@ import { Screen, StatusBar, StreakCard } from '@/ui/chrome';
 import { COMPASS, CompassInfo, LeftOut } from '@/ui/compass';
 import { Stat } from '@/ui/graphics';
 import { Button, Card, Icon, Rise, SectionTitle, Txt, tap } from '@/ui/kit';
-import { C, F, R, S, shade } from '@/ui/theme';
+import { C, F, R, S } from '@/ui/theme';
 import { TrendGrid } from '@/ui/trends';
 
 export default function Progress() {
@@ -37,8 +37,8 @@ export default function Progress() {
 
       <SectionTitle>Personal bests</SectionTitle>
       <Card style={{ flexDirection: 'row' }}>
-        <Stat value={`${longest || '–'}`} label="LONGEST KM" color="#3B82F6" />
-        <Stat value={`${picture.count}`} label="RUNS" color={C.flame} />
+        <Stat value={`${longest || '–'}`} label="Longest km" color={C.info} />
+        <Stat value={`${picture.count}`} label="Runs" color={C.flame} />
       </Card>
       <PersonalBests runs={picture.runs} plan={state.plan} />
 
@@ -47,9 +47,9 @@ export default function Progress() {
         <Icon name="document-text" size={30} color={C.flame} />
         <View style={{ flex: 1 }}>
           <Txt v="h3" color="#fff">Write up your race</Txt>
-          <Txt v="small" color="#C9C7E6">Goals, splits and the story, with your whole training block attached. Ready to share.</Txt>
+          <Txt v="small" color={C.nightText}>Goals, splits and the story, with your whole training block attached. Ready to share.</Txt>
         </View>
-        <Icon name="chevron-forward" size={20} color="#A5A3C8" />
+        <Icon name="chevron-forward" size={20} color={C.nightMuted} />
       </Card>
     </Screen>
   );
@@ -61,7 +61,7 @@ function Ability({ picture, track }: { picture: Picture; track?: FastTrack }) {
   const explored = () => dispatch({ type: 'completeQuest', id: 'ability' });
   return (
     <>
-      <SectionTitle right={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt v="label" color={COMPASS.color} style={{ textTransform: 'none', fontSize: 12, letterSpacing: 0 }}>CompassX</Txt><CompassInfo /></View>}>What you can do now</SectionTitle>
+      <SectionTitle right={<CompassInfo />}>What you can do now</SectionTitle>
       <Now picture={picture} simulated={state.runs.length > 0 && state.runs.every(isSimulated)} next={nextStep(picture, track)} />
       <SectionTitle>Your trends</SectionTitle>
       <TrendGrid picture={picture} onOpen={explored} />
@@ -102,7 +102,7 @@ function Now({ picture: p, simulated, next }: { picture: Picture; simulated: boo
     <Rise delay={100}>
       <Card color={COMPASS.tint} border={COMPASS.border} style={{ gap: S.lg }}>
         <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
-          <View style={{ width: 52, height: 52, borderRadius: 17, backgroundColor: COMPASS.color, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 4, borderBottomColor: shade(COMPASS.color, 0.25) }}>
+          <View style={{ width: 52, height: 52, borderRadius: R.md, backgroundColor: COMPASS.color, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={p.away ? 'hand-right' : p.count ? 'compass' : 'footsteps'} size={28} color="#fff" />
           </View>
           <View style={{ flex: 1, gap: 2 }}>
@@ -113,7 +113,7 @@ function Now({ picture: p, simulated, next }: { picture: Picture; simulated: boo
 
         {p.count === 0 && (
           <Txt v="small" color={C.inkSoft}>
-            {simulated ? 'The runs you have so far were simulated, so they don’t count here. ' : ''}CompassX learns only from real runs, so there’s nothing to show yet. Soon you’ll see your longest run, your easy pace and how both change.
+            {simulated ? 'The runs you have so far were simulated, so they don’t count here. ' : ''}RunnX learns only from real runs, so there’s nothing to show yet. Soon you’ll see your longest run, your easy pace and how both change.
           </Txt>
         )}
 
@@ -132,7 +132,7 @@ function Now({ picture: p, simulated, next }: { picture: Picture; simulated: boo
 
         {p.fiveK && (
           <Pressable accessibilityRole="button" accessibilityLabel="5K estimate" accessibilityState={{ expanded: open }} onPress={() => { tap(); setOpen(!open); }}>
-            <Fact icon="stopwatch" color="#3B82F6" label="5K estimate" value={open ? `${clock(p.fiveK.low)} to ${clock(p.fiveK.high)}` : 'Tap to see a range'} dim={!open} right={open ? 'chevron-up' : 'chevron-down'} />
+            <Fact icon="stopwatch" color={C.info} label="5K estimate" value={open ? `${clock(p.fiveK.low)} to ${clock(p.fiveK.high)}` : 'Tap to see a range'} dim={!open} right={open ? 'chevron-up' : 'chevron-down'} />
             {open && <Txt v="small" color={C.inkSoft} style={{ marginTop: S.sm }}>{[p.fiveK.basis, p.fiveK.sharpen, p.fiveK.caution].filter(Boolean).join(' ')}</Txt>}
           </Pressable>
         )}
@@ -142,7 +142,7 @@ function Now({ picture: p, simulated, next }: { picture: Picture; simulated: boo
           <Txt v="small" color={C.inkSoft}>{next.text}</Txt>
           {next.link && (
             <Pressable hitSlop={8} accessibilityRole="link" onPress={() => { tap(); router.push(next.link!.href); }}>
-              <Txt v="small" color={COMPASS.color} style={{ fontFamily: F.heavy, marginTop: 2 }}>{next.link.label} ›</Txt>
+              <Txt v="small" color={COMPASS.color} style={{ fontFamily: F.bold, marginTop: 2 }}>{next.link.label} ›</Txt>
             </Pressable>
           )}
         </View>
@@ -212,11 +212,11 @@ function PersonalBests({ runs, plan }: { runs: FinishedRun[]; plan: Plan | null 
       })}
       {adding ? (
         <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center', paddingVertical: S.sm }}>
-          <TextInput autoFocus value={text} onChangeText={setText} onSubmitEditing={add} keyboardType="decimal-pad" placeholder="Distance in km" placeholderTextColor={C.muted} style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: C.ink, borderWidth: 2, borderColor: C.line, borderRadius: R.md, padding: S.sm }} />
-          <Button title="Add" size="md" color={C.success} onPress={add} />
+          <TextInput autoFocus value={text} onChangeText={setText} onSubmitEditing={add} keyboardType="decimal-pad" placeholder="Distance in km" placeholderTextColor={C.muted} style={{ flex: 1, fontFamily: F.bold, fontSize: 16, color: C.ink, borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: S.sm }} />
+          <Button title="Add" size="md" onPress={add} />
         </View>
       ) : (
-        <Button title="Track another distance" icon="add" variant="ghost" color={C.xp} onPress={() => setAdding(true)} />
+        <Button title="Track another distance" icon="add" variant="ghost" onPress={() => setAdding(true)} />
       )}
     </Card>
   );

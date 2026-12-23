@@ -68,13 +68,13 @@ export default function PlanTab() {
     <Screen key={view}>
       <StatusBar />
       <Txt v="h1">Your plan</Txt>
-      <Txt v="body" color={C.inkSoft}>{d.canBuild ? 'You build it. RunnX checks it and tells you why. Nothing here is set in stone: move or change any run, any week.' : 'Run on the days that work for you. A challenge is there if you want something to aim for.'}</Txt>
+      {!d.canBuild && <Txt v="body" color={C.inkSoft}>Run on the days that work for you. A challenge is there if you want something to aim for.</Txt>}
 
       <View style={{ flexDirection: 'row', backgroundColor: C.line, borderRadius: R.md, padding: 4, marginTop: S.lg }}>
         {(['week', 'month', 'block'] as const).map((v) => (
           <Pressable key={v} onPress={() => { tap(); router.setParams({ view: v }); }} style={{ flex: 1 }} accessibilityRole="button" accessibilityState={{ selected: view === v }}>
-            <View style={{ paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: view === v ? '#fff' : 'transparent' }}>
-              <Txt v="label" color={view === v ? C.ink : C.muted}>{v === 'week' ? 'Week' : v === 'month' ? 'Month' : 'Full block'}</Txt>
+            <View style={{ paddingVertical: 10, borderRadius: R.sm, alignItems: 'center', backgroundColor: view === v ? '#fff' : 'transparent' }}>
+              <Txt v="label" color={view === v ? C.ink : C.inkSoft}>{v === 'week' ? 'Week' : v === 'month' ? 'Month' : 'Full block'}</Txt>
             </View>
           </Pressable>
         ))}
@@ -99,7 +99,7 @@ export default function PlanTab() {
             </Pressable>
           </View>
           <Txt v="small" color={C.muted} center style={{ marginTop: S.sm }}>
-            {prettyDate(week.startDate)} – {prettyDate(addDays(week.startDate, 6))} · streak goal {week.targetRuns} runs
+            {prettyDate(week.startDate)} – {prettyDate(addDays(week.startDate, 6))}
           </Txt>
           {phase && block && (
             <Txt v="small" color={phase.color} center style={{ fontFamily: F.bold, marginTop: 2 }}>{weekFocus(block, weekIdx, easyOnly)}</Txt>
@@ -107,7 +107,7 @@ export default function PlanTab() {
 
           {d.canBuild && copies.length > 0 && (
             <View style={{ marginTop: S.md }}>
-              <Button title="Copy last week" icon="copy" size="md" variant="outline" color={C.xp} onPress={copyLastWeek} />
+              <Button title="Copy last week" icon="copy" size="md" variant="outline" onPress={copyLastWeek} />
             </View>
           )}
 
@@ -149,7 +149,7 @@ export default function PlanTab() {
 
       {d.canBuild && <>
         <SectionTitle>Learn to build</SectionTitle>
-        <Button title="Workout catalog" icon="albums" color="#3B82F6" onPress={() => router.push('/catalog')} />
+        <Button title="Workout catalog" icon="albums" variant="outline" onPress={() => router.push('/catalog')} />
       </>}
 
       <RescheduleSheet workout={moving} onClose={() => setMoving(null)} />
@@ -213,7 +213,7 @@ function MonthView({ onPickWeek }: { onPickWeek: (i: number) => void }) {
               const isToday = date === d.today;
               return (
                 <Pressable key={date} style={{ flex: 1, alignItems: 'center', paddingVertical: 4 }} onPress={() => { tap(); setSelected(date); }} accessibilityRole="button" accessibilityLabel={prettyDate(date)} accessibilityState={{ selected: isSel }}>
-                  <View style={{ width: 38, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: isSel ? C.ink : isToday ? C.brandTint : 'transparent', opacity: inMonth ? 1 : 0.35 }}>
+                  <View style={{ width: 38, height: 46, borderRadius: R.md, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: isSel ? C.ink : isToday ? C.brandTint : 'transparent', opacity: inMonth ? 1 : 0.35 }}>
                     <Txt v="small" color={isSel ? '#fff' : isToday ? C.brand : C.ink} style={{ fontFamily: F.bold }}>{Number(date.slice(8))}</Txt>
                     <View style={{ flexDirection: 'row', gap: 2, height: 9, alignItems: 'center' }}>
                       {done ? (
@@ -230,7 +230,7 @@ function MonthView({ onPickWeek }: { onPickWeek: (i: number) => void }) {
         ))}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md, marginTop: S.sm, justifyContent: 'center' }}>
           <Legend dot={C.success} text="Done" icon="checkmark-circle" />
-          <Legend dot="#3B82F6" text="Planned" />
+          <Legend dot={C.info} text="Planned" />
           <Legend dot={C.lineDark} text="Missed" />
         </View>
       </Card>
@@ -259,10 +259,10 @@ function MonthView({ onPickWeek }: { onPickWeek: (i: number) => void }) {
           </Card>
         ))}
         {selected <= d.today && selected >= addDays(d.today, -14) && (
-          <Button title="Log a run" icon="create" size="md" variant="outline" color={C.success} onPress={() => router.push({ pathname: '/log', params: { date: selected, ...(unfinished ? { workoutId: unfinished.id } : {}) } })} />
+          <Button title="Log a run" icon="create" size="md" variant="outline" onPress={() => router.push({ pathname: '/log', params: { date: selected, ...(unfinished ? { workoutId: unfinished.id } : {}) } })} />
         )}
         {weekOfSelected && addDays(weekOfSelected.startDate, 6) >= d.today && (d.canBuild || state.goal.race) && (
-          <Button title={`Edit week ${weekOfSelected.index + 1}`} icon="create" size="md" variant="outline" color="#3B82F6" onPress={() => onPickWeek(weekOfSelected.index)} />
+          <Button title={`Edit week ${weekOfSelected.index + 1}`} icon="create" size="md" variant="outline" onPress={() => onPickWeek(weekOfSelected.index)} />
         )}
       </View>
     </View>
@@ -320,7 +320,7 @@ function SimpleWeek() {
             {Array.from({ length: target }, (_, i) => {
               const r = runs[i];
               return (
-                <View key={i} style={{ width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: r ? C.flame : C.bg, borderWidth: r ? 0 : 3, borderStyle: 'dashed', borderColor: C.lineDark, borderBottomWidth: r ? 5 : 3, borderBottomColor: r ? C.flameDeep : C.lineDark }}>
+                <View key={i} style={{ width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: r ? C.flame : C.bg, borderWidth: r ? 0 : 2, borderStyle: 'dashed', borderColor: C.lineDark }}>
                   {r ? <Icon name="checkmark" size={34} color="#fff" /> : <Txt v="h2" color={C.muted}>{i + 1}</Txt>}
                 </View>
               );
@@ -350,21 +350,21 @@ function SimpleWeek() {
 
       <SectionTitle>Two safety rules</SectionTitle>
       <View style={{ gap: S.sm }}>
-        <Card color={C.warnTint} border="#FCD9A0" style={{ flexDirection: 'row', gap: S.md }}>
-          <Icon name="resize" size={22} color="#B45309" />
-          <Txt v="small" color="#92400E" style={{ flex: 1, fontFamily: F.bold }}>Keep each run within about 10% of your longest run in the last month. Big jumps are what cause injuries.</Txt>
-          <RuleInfo id="B1" color="#B45309" />
+        <Card color={C.warnTint} border={C.warnLine} style={{ flexDirection: 'row', gap: S.md }}>
+          <Icon name="resize" size={22} color={C.warnDark} />
+          <Txt v="small" color={C.warnDark} style={{ flex: 1, fontFamily: F.bold }}>Keep each run within about 10% of your longest run in the last month. Big jumps are what cause injuries.</Txt>
+          <RuleInfo id="B1" color={C.warnDark} />
         </Card>
-        <Card color={C.shieldTint} border="#B8E6FC" style={{ flexDirection: 'row', gap: S.md }}>
+        <Card color={C.shieldTint} border={C.shieldLine} style={{ flexDirection: 'row', gap: S.md }}>
           <Icon name="bandage" size={22} color={C.shield} />
-          <Txt v="small" color="#0369A1" style={{ flex: 1, fontFamily: F.bold }}>If something hurts enough to change how you run, stop. Use the injury pause; your streak is safe.</Txt>
+          <Txt v="small" color={C.shieldDark} style={{ flex: 1, fontFamily: F.bold }}>If something hurts enough to change how you run, stop. Use the injury pause; your streak is safe.</Txt>
           <RuleInfo id="F1" color={C.shield} />
         </Card>
       </View>
 
       <SectionTitle>Next unlock</SectionTitle>
-      <Card color={C.xpTint} border="#D6D0FF" style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-        <Icon name="lock-closed" size={26} color={C.xp} />
+      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
+        <Icon name="lock-closed" size={26} color={C.inkSoft} />
         <View style={{ flex: 1 }}>
           <Txt v="h3">{unlock.title}</Txt>
           <Txt v="small" color={C.inkSoft}>{unlockText(unlock)}. You’re on level {d.level.level}.</Txt>

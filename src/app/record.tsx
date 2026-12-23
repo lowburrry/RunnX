@@ -24,7 +24,7 @@ import { CloseButton, Sheet } from '@/ui/chrome';
 import { TypeBadge } from '@/ui/graphics';
 import { Button, Icon, Pill, Rise, Txt, tap } from '@/ui/kit';
 import { CueBanner, DIM, FreeView, HoldToFinish, LiveNote, RaceView, RangeView, SignalPill, StepsChart, StepsView, stepColor } from '@/ui/recordViews';
-import { C, F, R, S, shade } from '@/ui/theme';
+import { C, F, R, S } from '@/ui/theme';
 
 const WEB = Platform.OS === 'web';
 const TIPS_KEY = 'runnx/recorder/screenTip';
@@ -107,7 +107,7 @@ export default function Record() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: C.night, alignItems: 'center', justifyContent: 'center', padding: S.xl }}>
         <Txt v="h2" color="#fff" center>This run isn’t in your plan any more</Txt>
-        <Button title="Start a free run" color={C.success} onPress={() => router.replace('/record?free=1')} style={{ marginTop: S.lg, alignSelf: 'stretch' }} />
+        <Button title="Start a free run" onPress={() => router.replace('/record?free=1')} style={{ marginTop: S.lg, alignSelf: 'stretch' }} />
         <Button title="Back" variant="ghost" color={DIM} onPress={leave} style={{ marginTop: S.sm }} />
       </SafeAreaView>
     );
@@ -186,19 +186,19 @@ function GetReady({ setup, gps }: { setup: RunSetup; gps: Gps }) {
           {WEB && tipSeen === false && (
             <Rise style={{ backgroundColor: C.nightSoft, borderRadius: R.lg, padding: S.lg, gap: S.sm }}>
               <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
-                <Icon name="phone-portrait" size={24} color="#FFD66B" />
+                <Icon name="phone-portrait" size={24} color={C.nightWarn} />
                 <Txt v="h3" color="#fff" style={{ flex: 1 }}>Keep RunnX open while you run</Txt>
               </View>
               <Txt v="small" color={DIM}>This version lives in your browser, and phones stop browsers when the screen locks or you switch apps. RunnX tries to keep the screen on. If it does go dark, your time is safe but the route gets a gap.</Txt>
-              <Button title="Got it" size="md" color={C.xp} onPress={() => setTipSeen(true)} style={{ alignSelf: 'flex-start' }} />
+              <Button title="Got it" size="md" variant="outline" onPress={() => setTipSeen(true)} style={{ alignSelf: 'flex-start' }} />
             </Rise>
           )}
         </ScrollView>
         <View style={{ padding: S.lg, gap: S.xs }}>
           {ready ? (
-            <Button title={signal === 'good' ? 'Start' : 'Start without waiting'} icon="play" color={signal === 'good' ? C.success : C.xp} onPress={() => go(true)} />
+            <Button title={signal === 'good' ? 'Start' : 'Start without waiting'} icon="play" variant={signal === 'good' ? 'solid' : 'outline'} onPress={() => go(true)} />
           ) : (
-            <Button title={blocked ? 'Try GPS again' : 'Turn on GPS'} icon="locate" color={C.success} onPress={() => { unlockCues(); turnOnGps(); }} />
+            <Button title={blocked ? 'Try GPS again' : 'Turn on GPS'} icon="locate" onPress={() => { unlockCues(); turnOnGps(); }} />
           )}
           <View style={{ flexDirection: 'row', justifyContent: 'space-around', flexWrap: 'wrap' }}>
             <Button title="Time only" icon="time" variant="ghost" color={DIM} onPress={() => go(false)} />
@@ -238,12 +238,12 @@ function GpsCard({ signal, acc }: { signal: ReturnType<typeof signalOf>; acc?: n
     ? 'Location is blocked for RunnX. On iPhone: Settings, Privacy & Security, Location Services, then Safari Websites. On Android: the lock icon by the address, or the app’s site settings. Then try again.'
     : 'Location is blocked for RunnX. Turn it on in your phone’s settings, then come back.';
   const [icon, title, text, color] = {
-    off: ['navigate-circle', 'Measure this run with GPS?', 'RunnX uses your location to work out distance and pace. Your route stays on this phone.', '#7DD3FC'],
-    denied: ['close-circle', 'GPS isn’t allowed', denied, '#FCA5A5'],
-    unavailable: ['close-circle', 'No GPS on this device', 'You can still run on time, or add the distance yourself afterwards.', '#FCA5A5'],
-    searching: ['search', 'Looking for GPS', 'Open sky helps. Give it a few seconds, or start now and distance begins when GPS does.', '#FFD66B'],
-    weak: ['cellular-outline', 'Weak signal', `${acc === undefined ? 'Your device hasn’t reported how precise its location is.' : `Your position is only known to about ${Math.round(acc)} m.`} Open sky helps. On iPhone, check that Precise Location is on.`, '#FFD66B'],
-    good: ['checkmark-circle', 'GPS is ready', `Accurate to about ${Math.max(1, Math.round(acc ?? 0))} m. Off you go!`, '#86EFAC'],
+    off: ['navigate-circle', 'Measure this run with GPS?', 'RunnX uses your location to work out distance and pace. Your route stays on this phone.', C.shieldLine],
+    denied: ['close-circle', 'GPS isn’t allowed', denied, C.nightBad],
+    unavailable: ['close-circle', 'No GPS on this device', 'You can still run on time, or add the distance yourself afterwards.', C.nightBad],
+    searching: ['search', 'Looking for GPS', 'Open sky helps. Give it a few seconds, or start now and distance begins when GPS does.', C.nightWarn],
+    weak: ['cellular-outline', 'Weak signal', `${acc === undefined ? 'Your device hasn’t reported how precise its location is.' : `Your position is only known to about ${Math.round(acc)} m.`} Open sky helps. On iPhone, check that Precise Location is on.`, C.nightWarn],
+    good: ['checkmark-circle', 'GPS is ready', `Accurate to about ${Math.max(1, Math.round(acc ?? 0))} m. Off you go!`, C.nightGood],
   }[signal];
   return (
     <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', gap: S.md, backgroundColor: C.nightSoft, borderRadius: R.lg, padding: S.lg }}>
@@ -251,7 +251,7 @@ function GpsCard({ signal, acc }: { signal: ReturnType<typeof signalOf>; acc?: n
       <View style={{ flex: 1, gap: 2 }}>
         <Txt v="h3" color="#fff">{title}</Txt>
         <Txt v="small" color={DIM}>{text}</Txt>
-        {signal === 'denied' && openGpsSettings && <Button title="Open settings" size="md" color={C.xp} onPress={openGpsSettings} style={{ alignSelf: 'flex-start', marginTop: S.sm }} />}
+        {signal === 'denied' && openGpsSettings && <Button title="Open settings" size="md" onPress={openGpsSettings} style={{ alignSelf: 'flex-start', marginTop: S.sm }} />}
       </View>
     </View>
   );
@@ -268,7 +268,7 @@ function GpsHelp({ visible, onClose }: { visible: boolean; onClose: () => void }
           ['footsteps', 'How to help it', 'Wait for “GPS is ready” before you start, and carry your phone on your arm or in a top pocket.'],
         ].map(([icon, title, text]) => (
           <View key={title} style={{ flexDirection: 'row', gap: S.md }}>
-            <Icon name={icon} size={24} color={C.xp} />
+            <Icon name={icon} size={24} color={C.brand} />
             <View style={{ flex: 1 }}>
               <Txt v="h3">{title}</Txt>
               <Txt v="small" color={C.inkSoft}>{text}</Txt>
@@ -359,12 +359,12 @@ function BigToggle({ paused }: { paused: boolean }) {
       accessibilityLabel={paused ? 'Resume' : 'Pause'}
       onPress={() => { tap('medium'); unlockCues(); (paused ? resumeRun : pauseRun)(); }}
       style={{ alignItems: 'center', gap: 6 }}>
-      <View style={{ width: 92, height: 92, borderRadius: 46, backgroundColor: shade(color, 0.2), paddingBottom: 6 }}>
+      <View style={{ width: 92, height: 92, borderRadius: 46 }}>
         <View style={{ flex: 1, borderRadius: 46, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={paused ? 'play' : 'pause'} size={42} color="#fff" />
         </View>
       </View>
-      <Txt v="tiny" color={paused ? '#86EFAC' : DIM}>{paused ? 'Paused. Tap to go on' : 'Pause'}</Txt>
+      <Txt v="tiny" color={paused ? C.nightGood : DIM}>{paused ? 'Paused. Tap to go on' : 'Pause'}</Txt>
     </Pressable>
   );
 }
@@ -392,11 +392,11 @@ function FinishSheet({ run, now, onClose, onSave, onDiscard }: { run: LiveRun; n
         {noDistance && !short && (
           <View style={{ gap: S.xs }}>
             <Txt v="h3">How far was it?</Txt>
-            <TextInput accessibilityLabel="Distance in km" value={text} onChangeText={setText} keyboardType="decimal-pad" placeholder="km, if you know" placeholderTextColor={C.muted} style={{ fontFamily: F.bold, fontSize: 18, color: C.ink, borderWidth: 2, borderColor: C.line, borderRadius: R.md, padding: S.md }} />
+            <TextInput accessibilityLabel="Distance in km" value={text} onChangeText={setText} keyboardType="decimal-pad" placeholder="km, if you know" placeholderTextColor={C.muted} style={{ fontFamily: F.bold, fontSize: 18, color: C.ink, borderWidth: 1, borderColor: C.line, borderRadius: R.md, padding: S.md }} />
           </View>
         )}
-        <Button title="Save run" icon="checkmark" color={C.success} onPress={() => onSave(noDistance ? parseKm(text) : undefined)} />
-        <Button title="Keep going" variant="outline" color={C.xp} onPress={onClose} />
+        <Button title="Save run" icon="checkmark" onPress={() => onSave(noDistance ? parseKm(text) : undefined)} />
+        <Button title="Keep going" variant="outline" onPress={onClose} />
         <Button title={sure ? 'Tap again to throw it away' : 'Discard run'} icon="trash" variant="ghost" color={C.danger} onPress={() => (sure ? onDiscard() : setSure(true))} />
       </View>
     </Sheet>
@@ -419,9 +419,9 @@ function Recovered({ run, onSave, onDiscard }: { run: LiveRun; onSave: () => voi
             <Pill icon="footsteps" text={`${(run.tracker.dist / 1000).toFixed(2)} km`} color="#fff" tint={C.nightSoft} />
           </View>
         </View>
-        <Button title="Save it as it is" icon="checkmark" color={C.success} onPress={onSave} />
-        <Button title="Carry on running" icon="play" color={C.xp} onPress={() => { unlockCues(); resumeRun(); }} />
-        <Button title={sure ? 'Tap again to throw it away' : 'Discard run'} variant="ghost" color="#FCA5A5" onPress={() => (sure ? onDiscard() : setSure(true))} />
+        <Button title="Save it as it is" icon="checkmark" onPress={onSave} />
+        <Button title="Carry on running" icon="play" variant="outline" onPress={() => { unlockCues(); resumeRun(); }} />
+        <Button title={sure ? 'Tap again to throw it away' : 'Discard run'} variant="ghost" color={C.nightBad} onPress={() => (sure ? onDiscard() : setSure(true))} />
       </View>
     </SafeAreaView>
   );

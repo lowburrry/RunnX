@@ -1,5 +1,5 @@
 /**
- * CompassX in the interface: what it is, why a kind of run can wait, and how
+ * The running algorithm in the interface: what it is, why a kind of run can wait, and how
  * close the fast track is. It advises; the runner can always open things anyway.
  */
 import { router } from 'expo-router';
@@ -14,9 +14,9 @@ import { useDerived, useStore } from '@/state/store';
 
 import { Sheet } from './chrome';
 import { Button, Card, Icon, ProgressBar, Txt, tap } from './kit';
-import { C, F, S } from './theme';
+import { C, F, R, S } from './theme';
 
-export const COMPASS = { color: '#0F766E', tint: '#E3F6F3', border: '#B5E3DC' };
+export const COMPASS = { color: '#1F6F66', tint: '#F0F5F3', border: '#D3E1DD' };
 
 const ABOUT = [
   { icon: 'eye', title: 'What it reads', text: 'Your real runs: how far, how long, how easy they felt, timed efforts, and heart rate if you have it. Recordings that don’t look like you running, such as a bike ride, are left out.' },
@@ -25,15 +25,15 @@ const ABOUT = [
   { icon: 'help-circle', title: 'How sure is it?', text: 'It’s an estimate from a handful of runs, so it speaks in ranges. Rating your runs and the odd timed effort make it sharper.' },
 ];
 
-/** Small info icon that explains CompassX. */
+/** Small info icon that explains how RunnX suggests runs. */
 export function CompassInfo({ color = COMPASS.color, size = 20, onOpen }: { color?: string; size?: number; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Pressable hitSlop={12} accessibilityRole="button" accessibilityLabel="How CompassX works" onPress={() => { tap(); setOpen(true); onOpen?.(); }}>
+      <Pressable hitSlop={12} accessibilityRole="button" accessibilityLabel="How RunnX suggests runs" onPress={() => { tap(); setOpen(true); onOpen?.(); }}>
         <Icon name="information-circle-outline" size={size} color={color} />
       </Pressable>
-      <Sheet visible={open} onClose={() => setOpen(false)} title="How CompassX works">
+      <Sheet visible={open} onClose={() => setOpen(false)} title="How RunnX suggests runs">
         <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: S.lg }}>
           {ABOUT.map((a) => <InfoRow key={a.title} {...a} />)}
         </ScrollView>
@@ -66,7 +66,7 @@ const WHY_WAIT: Record<number, string> = {
 
 const weeks = (n: number) => `${n} kept week${n === 1 ? '' : 's'}`;
 
-/** When CompassX recommends a step on the normal path. */
+/** When RunnX recommends a step on the normal path. */
 export function waitText(stage: number): string {
   const s = UNLOCK_PATH[stage];
   if (!s) return '';
@@ -89,7 +89,7 @@ export function StageGate({ stage, title, children }: { stage: number; title?: s
   return (
     <Card color={COMPASS.tint} border={COMPASS.border} style={{ gap: S.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-        <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: COMPASS.color, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 44, height: 44, borderRadius: R.md, backgroundColor: COMPASS.color, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={step.icon} size={22} color="#fff" />
         </View>
         <View style={{ flex: 1 }}>
@@ -134,9 +134,9 @@ export function FastTrackCard({ track }: { track: FastTrack }) {
     pain: { title: 'Nothing hurts', body: track.steps[2].done ? 'Your injury pause is off. Turn it on in Profile if something hurts.' : 'Your injury pause is on. The rest of your progress stays while you heal.' },
   };
   return (
-    <Card style={{ gap: S.lg }} color={track.done ? C.successTint : C.card} border={track.done ? '#BBF0CF' : C.line}>
+    <Card style={{ gap: S.lg }} color={track.done ? C.successTint : C.card} border={track.done ? C.successLine : C.line}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
-        <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: track.done ? C.success : C.flame, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 44, height: 44, borderRadius: R.md, backgroundColor: track.done ? C.success : C.flame, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="flash" size={24} color="#fff" />
         </View>
         <View style={{ flex: 1 }}>

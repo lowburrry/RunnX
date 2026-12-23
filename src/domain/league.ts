@@ -15,12 +15,12 @@ export interface Rank {
 
 /** Lowest to highest. */
 export const RANKS: Rank[] = [
-  { name: 'Warm-up', color: '#0EA5A4', tint: '#DDF7F5', icon: 'sunny', line: 'Everyone starts here.' },
-  { name: 'Strider', color: '#3B82F6', tint: '#E3EEFF', icon: 'walk', line: 'You’ve found your stride.' },
-  { name: 'Pacer', color: '#6C5CE7', tint: '#EFECFF', icon: 'speedometer', line: 'Steady, week after week.' },
-  { name: 'Kicker', color: '#DB2777', tint: '#FDE7F1', icon: 'flash', line: 'Strong right to the end.' },
-  { name: 'Frontrunner', color: '#E0521A', tint: '#FFEFE7', icon: 'flag', line: 'Others set off after you.' },
-  { name: 'Trailblazer', color: '#1F2937', tint: '#E5E7EB', icon: 'compass', line: 'Nobody ahead but the trail.' },
+  { name: 'Warm-up', color: '#1F8A85', tint: '#E7F3F2', icon: 'sunny', line: 'Everyone starts here.' },
+  { name: 'Strider', color: '#3069BF', tint: '#EBF1F9', icon: 'walk', line: 'You’ve found your stride.' },
+  { name: 'Pacer', color: '#5A4BB5', tint: '#F1EFF9', icon: 'speedometer', line: 'Steady, week after week.' },
+  { name: 'Kicker', color: '#AF3468', tint: '#F8EBF0', icon: 'flash', line: 'Strong right to the end.' },
+  { name: 'Frontrunner', color: '#BF3D0B', tint: '#FCF0EA', icon: 'flag', line: 'Others set off after you.' },
+  { name: 'Trailblazer', color: '#1C1917', tint: '#E7E2DB', icon: 'compass', line: 'Nobody ahead but the trail.' },
 ];
 
 export const rankOf = (rank: number): Rank => RANKS[Math.max(0, Math.min(RANKS.length - 1, rank))];

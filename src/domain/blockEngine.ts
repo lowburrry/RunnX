@@ -90,7 +90,7 @@ export interface PhaseInfo {
 
 export const PHASES: Record<PhaseName, PhaseInfo> = {
   base: {
-    label: 'Base', color: '#22C55E', icon: 'leaf',
+    label: 'Base', color: '#2B965A', icon: 'leaf',
     line: 'Easy running, a little more each week.',
     why: 'Easy running grows your engine and toughens your legs, so the faster work later lands on solid ground. It’s the longest phase when you have time, and extra weeks always go here.',
     sessions: {
@@ -102,7 +102,7 @@ export const PHASES: Record<PhaseName, PhaseInfo> = {
     sure: 'Nearly every proven coach and top runner starts this way. How long it should last is a coaching call.',
   },
   build: {
-    label: 'Build', color: '#3B82F6', icon: 'trending-up',
+    label: 'Build', color: '#3069BF', icon: 'trending-up',
     line: 'Add faster sessions on top of your easy running.',
     why: 'Now your legs can take harder work. Threshold and interval sessions raise the pace you can hold, while easy runs still make up most of the week.',
     sessions: {
@@ -114,7 +114,7 @@ export const PHASES: Record<PhaseName, PhaseInfo> = {
     sure: 'Threshold and interval training clearly work. The best order and mix is still debated.',
   },
   peak: {
-    label: 'Peak', color: '#F97316', icon: 'flame',
+    label: 'Peak', color: '#CF5B14', icon: 'flame',
     line: 'Sessions that look like your race.',
     why: 'Your body gets good at exactly what you practise. These weeks rehearse your goal pace and hold your biggest training, close enough to race day to count.',
     sessions: {
@@ -126,7 +126,7 @@ export const PHASES: Record<PhaseName, PhaseInfo> = {
     sure: 'Top runners train this way, and it fits how the body adapts. Few studies compare it head to head.',
   },
   taper: {
-    label: 'Taper', color: '#A855F7', icon: 'sparkles',
+    label: 'Taper', color: '#7D4DB3', icon: 'sparkles',
     line: 'Run less, stay sharp, arrive fresh.',
     why: 'You don’t lose fitness in a week or two, but you do lose tiredness. Cut how far you run by about half, and keep a little pace so your legs stay awake.',
     sessions: {

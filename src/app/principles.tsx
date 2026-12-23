@@ -77,13 +77,13 @@ export default function Principles() {
                             <Txt v="h3" style={{ fontSize: 15 }}>{r.title}</Txt>
                             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
                               <Pill text={s.label} color={s.color} tint={s.bg} />
-                              <Pill text={`Evidence: ${r.evidence}`} color={C.inkSoft} tint={C.line} />
-                              {r.beginnerSafe && <Pill text="From run one" color={C.xp} tint={C.xpTint} />}
+                              <Pill text={`Evidence: ${r.evidence}`} color={C.inkSoft} tint={C.bg} />
+                              {r.beginnerSafe && <Pill text="From run one" color={C.info} tint={C.infoTint} />}
                             </View>
                           </View>
                         </View>
                         <Txt v="small" color={C.inkSoft} style={{ marginTop: S.md }}>{r.why}</Txt>
-                        {r.how && <Txt v="small" color={C.inkSoft} style={{ marginTop: 6 }}><Txt v="small" style={{ fontFamily: F.heavy }}>How: </Txt>{r.how}</Txt>}
+                        {r.how && <Txt v="small" color={C.inkSoft} style={{ marginTop: 6 }}><Txt v="small" style={{ fontFamily: F.bold }}>How: </Txt>{r.how}</Txt>}
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md, marginTop: 6 }}>
                           {r.source && <Txt v="tiny" color={C.muted}>Source: {r.source}</Txt>}
                           <Txt v="tiny" color={C.muted}>{r.check ? 'Checked live in your week' : r.appliedBy ? `Where: ${r.appliedBy}` : 'A lesson to keep in mind'}</Txt>

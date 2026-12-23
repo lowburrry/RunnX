@@ -15,7 +15,7 @@ import { useDerived, useStore } from '@/state/store';
 
 import { QuestCelebration } from './celebrations';
 import { Button, Card, Icon, ProgressBar, Txt } from './kit';
-import { C, S } from './theme';
+import { C, R, S } from './theme';
 
 /** The web app was opened from the home screen, not in a browser tab. */
 const isInstalled = () =>
@@ -92,12 +92,12 @@ export function QuestCard({ quest: q, onCollect }: { quest: Quest; onCollect: ()
   const ready = isFinished(q);
   const optional = questDef(q.id)?.optional;
   return (
-    <Card color={ready ? C.successTint : C.card} border={ready ? '#BBF0CF' : C.line} onPress={ready ? undefined : () => router.push(`/quest/${q.id}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }}>
-      <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: ready ? C.success : C.warnTint, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name={ready ? 'checkmark' : q.icon} size={24} color={ready ? '#fff' : C.warn} />
+    <Card border={ready ? C.successLine : C.line} onPress={ready ? undefined : () => router.push(`/quest/${q.id}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }}>
+      <View style={{ width: 44, height: 44, borderRadius: R.md, backgroundColor: ready ? C.success : C.bg, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={ready ? 'checkmark' : q.icon} size={24} color={ready ? '#fff' : C.ink} />
       </View>
       <View style={{ flex: 1, gap: 4 }}>
-        <Txt v="h3" style={{ fontSize: 15 }}>{q.title}</Txt>
+        <Txt v="h3" style={{ fontSize: 14, lineHeight: 20 }}>{q.title}</Txt>
         {!ready && q.goal > 1 && q.progress > 0 && <ProgressBar value={q.progress / q.goal} color={C.flame} height={10} />}
         <Txt v="tiny" color={C.xp}>
           +{q.xp} XP{!ready && q.goal > 1 ? ` · ${q.progress} of ${q.goal}` : ''}

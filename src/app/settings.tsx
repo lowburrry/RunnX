@@ -63,7 +63,7 @@ export default function Settings() {
             <Txt v="small" color={C.muted}>Choose your own picture, or keep your initial.</Txt>
           </View>
         </View>
-        <Button title={face.photo ? 'Change photo' : 'Choose a photo'} icon="camera" color={C.xp} disabled={!ready || busy} onPress={() => run(async () => {
+        <Button title={face.photo ? 'Change photo' : 'Choose a photo'} icon="camera" disabled={!ready || busy} onPress={() => run(async () => {
           const photo = await pickPhoto();
           if (!photo) return;
           await savePhoto(photo);

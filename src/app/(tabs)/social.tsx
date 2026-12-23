@@ -20,7 +20,7 @@ export default function Social() {
       <StatusBar />
       <Txt v="h1">Social</Txt>
       <Txt v="body" color={C.inkSoft} style={{ marginBottom: S.md }}>Keep each other going. Everyone has their own goal.</Txt>
-      {prefs.invite && stage !== 'off' && <Button title="Open your friend invite" icon="mail" color={C.xp} variant="outline" onPress={() => router.push({ pathname: '/friends-accept', params: { code: prefs.invite! } })} style={{ marginBottom: S.md }} />}
+      {prefs.invite && stage !== 'off' && <Button title="Open your friend invite" icon="mail" variant="outline" onPress={() => router.push({ pathname: '/friends-accept', params: { code: prefs.invite! } })} style={{ marginBottom: S.md }} />}
       {home ? (
         <>
           <FriendInbox home={home} />
@@ -28,9 +28,9 @@ export default function Social() {
           {!home.friends.length && (
             <>
               <SectionTitle>Friend streaks</SectionTitle>
-              <Card color={C.xpTint} border="#D6D0FF" style={{ gap: S.md }}>
+              <Card style={{ gap: S.md }}>
                 <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'center' }}>
-                  <Icon name="people" color={C.xp} size={28} />
+                  <Icon name="people" color={C.ink} size={28} />
                   <Txt v="h3" style={{ flex: 1 }}>A run is yours. A streak can be shared.</Txt>
                 </View>
                 <Txt v="small" color={C.inkSoft}>Follow each other, then each keep your own running week.</Txt>
@@ -38,8 +38,8 @@ export default function Social() {
             </>
           )}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm, marginTop: S.md }}>
-            <Button title="Find friends" icon="search" color={C.xp} onPress={() => router.push('/friends')} />
-            <Button title="Invite" icon="qr-code" color={C.xp} variant="outline" onPress={() => router.push('/friends-invite')} />
+            <Button title="Find friends" icon="search" onPress={() => router.push('/friends')} />
+            <Button title="Invite" icon="qr-code" variant="outline" onPress={() => router.push('/friends-invite')} />
           </View>
           <Suggestions people={home.suggestions} />
         </>
