@@ -60,7 +60,7 @@ export default function WorkoutDetail() {
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
-        <LinearGradient colors={[m.color, shade(m.color, 0.15)]} style={{ paddingBottom: S.xl, borderBottomLeftRadius: 32, borderBottomRightRadius: 32 }}>
+        <LinearGradient colors={[m.color, shade(m.color, 0.15)]} style={{ paddingBottom: S.xl, borderBottomLeftRadius: 26, borderBottomRightRadius: 26 }}>
           <SafeAreaView edges={['top']}>
             <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: S.lg }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: S.sm }}>
@@ -68,7 +68,7 @@ export default function WorkoutDetail() {
                 <Pill text={`${DAY_LONG[weekday(w.date)]} · ${prettyDate(w.date)}`} color="#fff" tint="rgba(255,255,255,0.22)" />
               </View>
               <Rise>
-                <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center', marginTop: S.md }}>
+                <View style={{ width: 64, height: 64, borderRadius: R.lg, backgroundColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center', marginTop: S.md }}>
                   <Icon name={m.icon} size={34} color="#fff" />
                 </View>
                 <Txt v="display" color="#fff" style={{ marginTop: S.md }}>{w.title}</Txt>

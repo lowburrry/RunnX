@@ -26,10 +26,10 @@ export function tap(kind: 'light' | 'medium' | 'success' | 'error' = 'light') {
 type TxtVariant = 'display' | 'h1' | 'h2' | 'h3' | 'body' | 'small' | 'label' | 'tiny';
 
 const TXT: Record<TxtVariant, TextStyle> = {
-  display: { ...TABULAR, fontFamily: F.black, fontSize: 38, lineHeight: 44, letterSpacing: -1.2 },
-  h1: { fontFamily: F.black, fontSize: 27, lineHeight: 34, letterSpacing: -0.7 },
-  h2: { fontFamily: F.heavy, fontSize: 21, lineHeight: 28, letterSpacing: -0.4 },
-  h3: { fontFamily: F.heavy, fontSize: 16, lineHeight: 22, letterSpacing: -0.2 },
+  display: { ...TABULAR, fontFamily: F.black, fontSize: 38, lineHeight: 44, letterSpacing: -0.8 },
+  h1: { fontFamily: F.black, fontSize: 27, lineHeight: 34, letterSpacing: -0.4 },
+  h2: { fontFamily: F.heavy, fontSize: 21, lineHeight: 28, letterSpacing: -0.2 },
+  h3: { fontFamily: F.heavy, fontSize: 16, lineHeight: 22, letterSpacing: -0.1 },
   body: { fontFamily: F.regular, fontSize: 15, lineHeight: 22, letterSpacing: -0.1 },
   small: { fontFamily: F.regular, fontSize: 13, lineHeight: 19 },
   label: { fontFamily: F.heavy, fontSize: 12.5, lineHeight: 16, letterSpacing: 0.3, textTransform: 'uppercase' },

@@ -18,7 +18,7 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 2. Take deep inspiration from Duolingo (streaks, XP, chunky playful UI, short lessons, celebrations) and Runna (structured workouts, plan views, watch sync), plus other popular apps.
 3. Use motion and animation to make the app feel alive: bouncy buttons, flame streaks, rings, confetti, haptics.
 4. Text is set in Inter, and corners are slightly sharper than in the first drafts. The logo keeps its own rounded lettering.
-4. **Keep the plan uncluttered.** No explanatory subtext under headings, no streak goal line and no time of day on the week view. The time of day is still chosen in onboarding and under run days, because reminders use it.
+5. **Keep the plan uncluttered.** No explanatory subtext under headings, no streak goal line and no time of day on the week view. The time of day is still chosen in onboarding and under run days, because reminders use it.
 
 ## Product principles
 
