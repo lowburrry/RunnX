@@ -15,6 +15,7 @@ import { questDef } from '@/domain/quests';
 import { clock, nudgeTime } from '@/domain/reminders';
 import { addWorkout, createBlock, defaultRange, type Sizing } from '@/domain/planEngine';
 import { capRange, MIN_BLOCK_WEEKS } from '@/domain/guardrails';
+import { minPerKm } from '@/domain/mileage';
 import { DaySlotPicker, WeekBuilder } from '@/ui/weekBuilder';
 import { WATCHES } from '@/domain/syncEngine';
 import type { Goal, PlannedWorkout, RaceDistance, RunnerMode, WatchBrand } from '@/domain/types';
@@ -655,7 +656,7 @@ function FirstWeek({ sizing, goal, firstWeek, onChange }: { sizing: Sizing; goal
           const same = isRun(w);
           if (fix === 'remove') onChange(firstWeek.filter((r) => !same(r)));
           if (fix === 'easy') onChange(firstWeek.map((r) => (same(r) ? { day: r.day, week: r.week, type: 'easy' } : r)));
-          if (fix === 'shorten' && f.maxMinutes) onChange(firstWeek.map((r) => (same(r) ? { ...r, range: capRange(w.range, f.maxMinutes!), variant: undefined } : r)));
+          if (fix === 'shorten' && f.maxMinutes) onChange(firstWeek.map((r) => (same(r) ? { ...r, range: capRange(w.range, f.maxMinutes!, minPerKm(sizing)), variant: undefined } : r)));
         }}
         onRemove={(w) => onChange(firstWeek.filter((r) => !isRun(w)(r)))}
       />

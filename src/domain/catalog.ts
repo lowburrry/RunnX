@@ -203,9 +203,9 @@ export interface RunSizes {
   longShare: number;
 }
 
-/** The shortest useful long and easy runs for someone who can run 30 minutes. */
-const MIN_LONG_KM = 5.5;
-const MIN_EASY_KM = 3;
+/** The shortest useful runs. Anyone sized in km can run 30 minutes, so a long run is at least about that. */
+const MIN_LONG_KM = 4.5;
+export const MIN_EASY_KM = 2;
 
 const half = (n: number) => Math.max(1, Math.round(n * 2) / 2);
 const band = (mid: number, lo: number, hi: number): Range => r(half(mid * lo), Math.max(half(mid * lo) + 1, half(mid * hi)), 'km');
@@ -218,9 +218,8 @@ const band = (mid: number, lo: number, hi: number): Range => r(half(mid * lo), M
  */
 export function runSizes(weeklyKm: number, runsPerWeek: number, longestKm = 0): RunSizes {
   const n = Math.min(7, Math.max(2, Math.round(runsPerWeek)));
-  const w = Math.max(6, weeklyKm);
+  const w = Math.max(5, weeklyKm);
   const longShare = Math.min(2 / (n + 1), n <= 3 ? 0.4 : 0.35);
-  // Anyone sized in km can already run 30 minutes, so low mileage never shrinks a long run below that.
   const share = Math.max(w * longShare, Math.min(longestKm * 0.9, w * 0.4));
   // Never a leap past what they have already run in one go.
   const reach = longestKm > 0 ? Math.max(longestKm, w / n) * 1.05 : Infinity;
@@ -229,11 +228,9 @@ export function runSizes(weeklyKm: number, runsPerWeek: number, longestKm = 0): 
   return { easy: band(easy, 0.85, 1.15), long: band(long, 0.9, 1.15), weeklyKm: w, longShare };
 }
 
-/** A sensible starting size for each kind of run, before the runner adjusts it. */
+/** A sensible starting size for runs that are a range to land in, before the runner adjusts it. */
 export function rangeFor(type: WorkoutType, sizes: RunSizes | Range): Range {
   const s: RunSizes = 'easy' in sizes ? sizes : { easy: sizes, long: sizes.unit === 'km' ? band(sizes.max * 1.8, 0.9, 1.15) : r(sizes.max + 10, sizes.max + 20, 'min'), weeklyKm: 0, longShare: 0 };
-  const mid = (x: Range) => (x.min + x.max) / 2;
-  const km = s.easy.unit === 'km';
   switch (type) {
     case 'long':
     case 'longpace':
@@ -242,14 +239,6 @@ export function rangeFor(type: WorkoutType, sizes: RunSizes | Range): Range {
       return r(10, 10, 'min');
     case 'runwalk':
       return r(20, 30, 'min');
-    case 'tempo':
-    case 'threshold':
-    case 'hills':
-      return km ? band(mid(s.easy) * 1.1, 0.9, 1.15) : r(35, 45, 'min');
-    case 'racepace':
-    case 'intervals':
-    case 'vo2max':
-      return km ? band(mid(s.easy) * 1.2, 0.9, 1.15) : r(40, 50, 'min');
     case 'timetrial':
       return r(5, 5, 'km');
     default:

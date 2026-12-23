@@ -9,6 +9,7 @@ import { Pressable, ScrollView, View, useWindowDimensions, type ScrollViewInstan
 import { DAY_SHORT, addDays, prettyDate, weekday } from '@/domain/dates';
 import { PHASES, dayAndDate, distanceName, weekFocus, weekLoad, type Block, type TypicalWeek, type WeekLoad } from '@/domain/blockEngine';
 import { checkWeek, weekStatus } from '@/domain/guardrails';
+import { minPerKm } from '@/domain/mileage';
 import type { PhaseName, Week } from '@/domain/types';
 import { useDerived, useStore } from '@/state/store';
 
@@ -64,11 +65,11 @@ function NoBlock() {
 
 function Timeline({ block, onOpenWeek }: { block: Block; onOpenWeek: (weekIndex: number) => void }) {
   const { state } = useStore();
-  const { today } = useDerived();
+  const { today, sizing } = useDerived();
   const [selected, setSelected] = useState(block.current);
   const [phase, setPhase] = useState<PhaseName | null>(null);
   const { ideas, typical } = useBlockWeeks(block);
-  const loads = block.weeks.map((w) => weekLoad(state.plan!, state.runs, w, today));
+  const loads = block.weeks.map((w) => weekLoad(state.plan!, state.runs, w, today, minPerKm(sizing)));
   const week = block.weeks[selected - block.start];
   return (
     <View style={{ marginTop: S.xl, gap: S.lg }}>

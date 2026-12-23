@@ -11,7 +11,8 @@ import { computeStreak, levelFor, openWorkoutsOn, trainingRuns, weekResults, xpF
 import { addWorkout, copyWeek, createBlock, defaultRange, extendPlan, moveWorkout, reframe, removeWorkout, resizeWorkout, swapWorkout, type VariantPick } from '@/domain/planEngine';
 import { compassStage } from '@/domain/compass';
 import { hardRunBeside, isHardRun, upcomingClash } from '@/domain/hardDays';
-import { placeRunner, profileFromPlacement, toSample, updateProfile, type AbilityProfile, type RunSample } from '@/domain/abilityEngine';
+import type { Paced } from '@/domain/mileage';
+import { knownEasyPace, placeRunner, profileFromPlacement, toSample, updateProfile, type AbilityProfile, type RunSample } from '@/domain/abilityEngine';
 import { withQuests } from '@/domain/quests';
 import { clearMockSync } from '@/domain/syncEngine';
 import { accountEmail, supabase } from '@/lib/supabase';
@@ -207,8 +208,9 @@ function recalibrateLevel(runner: Runner, runs: FinishedRun[], today: string): R
 }
 
 /** Run sizes follow what the runner actually does, starting from what they told us. */
-const sizingOf = (s: State): Runner => ({
+const sizingOf = (s: State): Runner & Paced => ({
   ...s.runner,
+  easyPaceSec: knownEasyPace(s.profile),
   weeklyKm: s.profile?.weeklyKmBaseline || s.runner.weeklyKm,
   longestRecentKm: s.profile?.longestRecentKm || s.runner.longestRecentKm,
 });
@@ -388,7 +390,7 @@ function reducer(state: State, action: Action): State {
       };
     case 'swap':
       if (!state.plan) return state;
-      return { ...state, plan: swapWorkout(state.plan, action.id, action.to, state.runner) };
+      return { ...state, plan: swapWorkout(state.plan, action.id, action.to, sizingOf(state)) };
     case 'addRun':
       if (!state.plan) return state;
       return {
@@ -712,7 +714,7 @@ export function useDerived() {
       today,
       sizing,
       canBuild,
-      checkInput: { plan: plan!, goal: state.goal, runner: state.runner, runs: state.runs, stage, simple: !canBuild },
+      checkInput: { plan: plan!, goal: state.goal, runner: { ...state.runner, easyPaceSec: sizing.easyPaceSec }, runs: state.runs, stage, simple: !canBuild, today },
       results: [...streakInfo.results, ...results.filter((r) => addDays(r.week.startDate, 6) >= today)],
       current,
       streak,

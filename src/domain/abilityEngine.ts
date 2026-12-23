@@ -613,6 +613,13 @@ export interface AbilityProfile {
 }
 
 const DEFAULT_EASY_PACE: PaceRange = { min: 420, max: 540 };
+
+/** The middle of the runner's easy pace in s/km, once their runs or a race have shown it. */
+export function knownEasyPace(profile: AbilityProfile | null): number | undefined {
+  const pace = profile?.easyPaceSecPerKm;
+  return pace && (pace.min !== DEFAULT_EASY_PACE.min || pace.max !== DEFAULT_EASY_PACE.max) ? (pace.min + pace.max) / 2 : undefined;
+}
+
 const VDOT_RISE_PER_WEEK = 0.25;
 const VDOT_DROP_PER_WEEK = 0.5;
 const KM_GROWTH_PER_WEEK = 1.14;
@@ -754,35 +761,4 @@ export function updateProfile(prev: AbilityProfile | null, runs: RunSample[], to
     stated,
     history: nextHistory,
   };
-}
-
-export interface RecommendedRanges {
-  easyRunKm: KmRange;
-  longRunKm: KmRange;
-  weeklyKm: KmRange;
-}
-
-/**
- * Distance ranges for the coming week. Weekly: 85% of baseline up to +14%
- * (+10% for beginners), so two weeks stay within ~30% (B2). Long run: at most
- * 30% of the week with 4+ runs, 35% with 3 (D2), 10% over the longest run in 30 days (B1) and 3 h at
- * easy pace (D3). Easy runs share the rest and never exceed the B1 cap.
- */
-export function recommendRanges(profile: AbilityProfile, mode: RunnerMode): RecommendedRanges {
-  if (mode === 'beginner' && profile.weeklyKmBaseline < BEGINNER_MAX_WEEKLY_KM) {
-    const cap = profile.longestRecentKm > 0 ? profile.longestRecentKm * 1.1 : 3;
-    return {
-      easyRunKm: kmr(Math.min(1.5, cap), Math.max(Math.min(3, cap), 1.5)),
-      longRunKm: kmr(Math.min(2, cap), Math.max(Math.min(3, cap), 2)),
-      weeklyKm: BEGINNER_RANGES.weeklyKm,
-    };
-  }
-  const defaultRuns = mode === 'beginner' ? 3 : mode === 'improver' ? 4 : 5;
-  return buildRanges({
-    weeklyKm: profile.weeklyKmBaseline,
-    runsPerWeek: profile.runsPerWeek && profile.runsPerWeek >= 1 ? profile.runsPerWeek : defaultRuns,
-    longestKm: profile.longestRecentKm,
-    growth: mode === 'beginner' ? 1.1 : KM_GROWTH_PER_WEEK,
-    easyPaceSlowSecPerKm: profile.easyPaceSecPerKm.max,
-  });
 }

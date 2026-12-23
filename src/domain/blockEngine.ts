@@ -6,9 +6,10 @@
  * Phase shape and session choices follow Pfitzinger, Hudson, Daniels, Canova
  * and Haugen 2022. Research notes: review-blocks.md.
  */
-import { CATALOG, buildSteps, expandSteps, stepSeconds } from './catalog';
+import { CATALOG, MIN_EASY_KM, buildSteps, expandSteps, stepSeconds } from './catalog';
 import { DAY_LONG, DAY_SHORT, addDays, daysBetween, mondayOf, prettyDate, weekday } from './dates';
-import { MIN_BLOCK_WEEKS, isHard, isLong, judgeChange, longestBefore, minutesOf, safeRange, typesFor, type CheckInput, type Verdict } from './guardrails';
+import { MIN_BLOCK_WEEKS, isHard, isLong, judgeChange, longShare, longestBefore, minutesOf, safeRange, typesFor, type CheckInput, type Verdict } from './guardrails';
+import { mileageWeeks, minPerKm, type MileageInput } from './mileage';
 import { addWorkout, rangeOfSteps, sizesFor, type Sizing, type VariantPick } from './planEngine';
 import { RACE_KM, parseDuration } from './raceReview';
 import type { FinishedRun, Goal, PhaseName, Plan, PlannedWorkout, RaceDistance, Range, Runner, Week, WorkoutStep, WorkoutType } from './types';
@@ -172,7 +173,7 @@ export interface WeekLoad {
 }
 
 /** Minutes per week, split into easy and hard: what was run in past weeks, what's planned from now on. */
-export function weekLoad(plan: Plan, runs: FinishedRun[], week: Week, today: string): WeekLoad {
+export function weekLoad(plan: Plan, runs: FinishedRun[], week: Week, today: string, perKm: number): WeekLoad {
   const end = addDays(week.startDate, 6);
   const planned = plan.workouts.filter((w) => w.weekIndex === week.index);
   const race = planned.some((w) => w.type === 'timetrial');
@@ -181,17 +182,15 @@ export function weekLoad(plan: Plan, runs: FinishedRun[], week: Week, today: str
   const done = runs.filter((r) => r.date >= week.startDate && r.date <= end && !races.some((w) => w.finishedRunId === r.id || (r.isRace && w.date === r.date)));
   const ran = end < today;
   const open = ran ? [] : training.filter((w) => !w.finishedRunId && w.date >= today);
-  const total = done.reduce((t, r) => t + r.durationMin, 0) + open.reduce((t, w) => t + minutesOf(w), 0);
+  const total = done.reduce((t, r) => t + r.durationMin, 0) + open.reduce((t, w) => t + minutesOf(w, perKm), 0);
   const hardDone = done.reduce((t, r) => {
     const w = training.find((w) => w.finishedRunId === r.id);
     return t + (w ? Math.min(r.durationMin, hardMinutes(w.steps)) : 0);
   }, 0);
-  const hard = Math.round(Math.min(total, hardDone + open.reduce((t, w) => t + Math.min(minutesOf(w), hardMinutes(w.steps)), 0)));
+  const hard = Math.round(Math.min(total, hardDone + open.reduce((t, w) => t + Math.min(minutesOf(w, perKm), hardMinutes(w.steps)), 0)));
   return { easy: Math.round(total) - hard, hard, race, ran };
 }
 
-/** Easy pace the plan assumes when it turns kilometres into minutes. */
-const MIN_PER_KM = 6;
 /** Longest long run worth building to, in minutes. */
 const LONG_CAP: Record<RaceDistance, Record<Runner['experience'], number>> = {
   '5k': { none: 45, some: 75, lots: 100 },
@@ -213,13 +212,18 @@ export interface TypicalWeek {
 
 type Frame = Pick<Week, 'index' | 'phase' | 'isRecovery'>;
 
+/** What each week of the plan typically comes to, in km (see mileage.ts). Empty for runners who train by time. */
+export const weekAims = (input: MileageInput): Map<number, number> =>
+  new Map(mileageWeeks(input).flatMap((w) => (w.index !== undefined && w.aim ? [[w.index, w.aim] as const] : [])));
+
 /** A typical shape for each week from now to the race: how a block like this usually grows, eases and tapers. */
-export function typicalWeeks(weeks: Frame[], from: number, distance: RaceDistance, sizing: Sizing, runsPerWeek: number, longestMin = 0): Map<number, TypicalWeek> {
+export function typicalWeeks(weeks: Frame[], from: number, distance: RaceDistance, sizing: Sizing, runsPerWeek: number, longestMin: number, aims: Map<number, number>): Map<number, TypicalWeek> {
   const none = sizing.experience === 'none';
+  const perKm = minPerKm(sizing);
   const sizes = sizesFor(sizing);
-  const stated = none ? START_MINUTES : sizes.long.max * MIN_PER_KM;
-  const first = longestMin > 0 ? Math.min(stated, longestMin * 1.1) : stated;
-  const week0 = none ? runsPerWeek * 27 : sizes.weeklyKm * MIN_PER_KM;
+  const stated = none ? START_MINUTES : sizes.long.max * perKm;
+  const first = longestMin <= 0 ? stated : none ? Math.min(stated, longestMin * 1.1) : longestMin * LONG_GROWTH;
+  const week0 = none ? runsPerWeek * 27 : sizes.weeklyKm * perKm;
   const cap = LONG_CAP[distance][sizing.experience];
   const raceWeek = weeks.at(-1)?.index;
   const tapers = weeks.filter((w) => w.phase === 'taper').length;
@@ -229,15 +233,18 @@ export function typicalWeeks(weeks: Frame[], from: number, distance: RaceDistanc
   let peak = week0;
   for (const w of weeks) {
     if (w.phase === 'taper') {
-      out.set(w.index, { long: w.index === raceWeek ? 0 : best * 0.65, total: peak * (w.index === raceWeek ? (tapers > 1 ? 0.4 : 0.5) : 0.6) });
+      const total = (aims.get(w.index) ?? 0) * perKm || peak * (w.index === raceWeek ? (tapers > 1 ? 0.4 : 0.5) : 0.6);
+      out.set(w.index, { long: w.index === raceWeek ? 0 : Math.min(best * 0.65, total * 0.5), total });
       continue;
     }
     const ceiling = Math.max(first, cap * PHASE_CAP[w.phase]);
-    const grown = w.index > from && !w.isRecovery ? Math.min(ceiling, best * LONG_GROWTH) : best;
+    const aim = aims.get(w.index);
+    const share = aim && !w.isRecovery ? Math.max(aim * longShare(runsPerWeek, aim, w.phase, distance) * perKm, Math.min(first, START_MINUTES)) : Infinity;
+    const grown = Math.min(share, w.index > from && !w.isRecovery ? Math.min(ceiling, best * LONG_GROWTH) : best);
     held = grown > best || w.index <= from ? 0 : held + 1;
     best = grown;
-    const long = w.isRecovery ? best * 0.8 : held % 2 === 1 && w.phase === 'base' ? best * 0.85 : best;
-    const total = week0 * Math.min(1.5, 1 + (best / first - 1) * 0.6) * (w.isRecovery ? 0.75 : 1);
+    const long = w.isRecovery ? Math.min(best * 0.8, aim ? aim * longShare(runsPerWeek, aim, w.phase, distance) * perKm : Infinity) : held % 2 === 1 && w.phase === 'base' ? best * 0.85 : best;
+    const total = aim ? aim * perKm : week0 * Math.min(1.5, 1 + (best / first - 1) * 0.6) * (w.isRecovery ? 0.75 : 1);
     peak = Math.max(peak, total);
     out.set(w.index, { long, total });
   }
@@ -336,13 +343,13 @@ function longReason(week: Frame, distance: RaceDistance, pace: boolean, change: 
 
 const halfDown = (n: number) => Math.max(1, Math.floor(n * 2) / 2);
 /** A range whose top end is a number of minutes. */
-function sized(minutes: number, unit: Range['unit']): Range {
+function sized(minutes: number, unit: Range['unit'], perKm: number): Range {
   if (unit === 'min') {
     const max = Math.max(15, Math.floor(minutes / 5) * 5);
     return { min: Math.max(10, max - 10), max, unit };
   }
-  const max = halfDown(minutes / MIN_PER_KM);
-  return { min: Math.min(max, halfDown((minutes * 0.88) / MIN_PER_KM)), max, unit };
+  const max = halfDown(minutes / perKm);
+  return { min: Math.min(max, halfDown((minutes * 0.92) / perKm)), max, unit };
 }
 const rangeText = (r: Range) => (r.min === r.max ? `${r.min} ${r.unit}` : `${r.min}–${r.max} ${r.unit}`);
 
@@ -356,20 +363,22 @@ export interface IdeasInput {
   from: number;
   /** Longest run they can lean on right now, in minutes. 0 when nothing is known. */
   longestMin: number;
+  /** What each week typically comes to, in km. */
+  aims: Map<number, number>;
   canJog10?: boolean;
 }
 
 /** Two to four sessions for every week of a block, walking through it in order so they build on each other. */
-export function suggestBlock({ weeks, race, sizing, runsPerWeek, stage, from, longestMin, canJog10 }: IdeasInput): Map<number, Idea[]> {
+export function suggestBlock({ weeks, race, sizing, runsPerWeek, stage, from, longestMin, aims, canJog10 }: IdeasInput): Map<number, Idea[]> {
   const { distance } = race;
   const none = sizing.experience === 'none';
-  const typical = typicalWeeks(weeks, from, distance, sizing, runsPerWeek, longestMin);
+  const perKm = minPerKm(sizing);
+  const typical = typicalWeeks(weeks, from, distance, sizing, runsPerWeek, longestMin, aims);
   const open = new Set(typesFor(stage, sizing.experience));
   const lastUsed = new Map<string, number>();
   const lastOfStrand = new Map<string, WorkoutVariant>();
   const out = new Map<number, Idea[]>();
   const raceWeek = weeks.at(-1)?.index ?? 0;
-  const easyMax = none ? START_MINUTES : sizesFor(sizing).easy.max * MIN_PER_KM;
   let paceNext = distance === 'half' || distance === 'marathon';
   let turn = 0;
 
@@ -394,7 +403,7 @@ export function suggestBlock({ weeks, race, sizing, runsPerWeek, stage, from, lo
     return { id: v.id, role, type: v.type, title: v.name, minutes: `${v.approxMinutes} min`, reason, after: before && before.id !== v.id && before.approxMinutes <= v.approxMinutes && before.load <= v.load ? before.name : undefined, variant: v, range: rangeOfSteps(v.steps) };
   };
   const own = (type: WorkoutType, role: Idea['role'], minutes: number, reason: string, title = CATALOG[type].label): Idea => {
-    const range = sized(minutes, none ? 'min' : 'km');
+    const range = sized(minutes, none ? 'min' : 'km', perKm);
     return { id: `${type}-sized`, role, type, title, minutes: rangeText(range), reason, range };
   };
 
@@ -408,7 +417,7 @@ export function suggestBlock({ weeks, race, sizing, runsPerWeek, stage, from, lo
     const isRaceWeek = w.index === raceWeek;
     const raceDay = weekday(race.date);
     const quiet = w.isRecovery || w.phase === 'taper' || n < 2 || none || runsPerWeek < 4;
-    const keys = isRaceWeek ? (raceDay >= 3 && runsPerWeek >= 4 ? 1 : 0) : quiet ? 1 : 2;
+    const keys = w.isRecovery && w.targetRuns < 3 ? 0 : isRaceWeek ? (raceDay >= 3 && runsPerWeek >= 4 ? 1 : 0) : quiet ? 1 : 2;
     /** Runs left over for a second easy run. */
     const roomy = runsPerWeek >= 4 && keys === 1 && !w.isRecovery && w.phase !== 'taper';
 
@@ -420,7 +429,7 @@ export function suggestBlock({ weeks, race, sizing, runsPerWeek, stage, from, lo
     if (t.long > 0) {
       const wantsPace = t.long >= 50 && open.has('longpace') && distance !== '5k' && !w.isRecovery && ((w.phase === 'build' && paceNext) || (w.phase === 'peak' && (distance !== '10k' || paceNext)));
       if (w.phase === 'build' || w.phase === 'peak') if (!w.isRecovery) paceNext = !paceNext;
-      const near = (v: WorkoutVariant) => v.approxMinutes <= t.long * 1.02 && v.approxMinutes >= t.long * 0.78;
+      const near = (v: WorkoutVariant) => v.approxMinutes <= t.long * 1.02 && v.approxMinutes >= t.long * 0.88;
       const reason = longReason(w, distance, wantsPace, n === 0 ? 0 : Math.round(t.long - before));
       if (wantsPace) {
         const v = choose(PACE_LONG[distance], w.index, progress, (x) => near(x) && !!x.phase?.includes(w.phase) && hardMinutes(x.steps) <= t.total * 0.25 && (x.load < 5 || raceWeek - w.index >= 3));
@@ -433,6 +442,42 @@ export function suggestBlock({ weeks, race, sizing, runsPerWeek, stage, from, lo
         ideas.push(v ? library(v, 'long', reason, w.index, 'long') : own('long', 'long', t.long, none ? 'Same easy effort, a little longer. Walk whenever you like.' : reason));
       }
     }
+
+    // A taper keeps the usual number of runs and makes them shorter (code E1).
+    const runs = Math.max(2, (w.phase === 'taper' ? runsPerWeek : w.targetRuns) - (isRaceWeek ? 1 : 0));
+    const keyIdeas: Idea[] = [];
+    const weekKm = t.total / perKm;
+    const longest = w.phase === 'taper' ? Math.max(38, t.total * 0.4) : w.isRecovery ? Math.max(t.long / 1.8, 40) : Math.max(t.long / 1.1, 55);
+    const fits = (share: number) => (v: WorkoutVariant) => {
+      const hard = hardMinutes(v.steps);
+      const fast = v.type === 'vo2max' || v.type === 'intervals';
+      return hard <= hardLeft * share && v.approxMinutes <= Math.min(longest, keyRoom) && (!fast || hard / 5 <= Math.min(10, Math.max(3, weekKm * 0.08)));
+    };
+    // A key session never squeezes the other runs of the week down to nothing.
+    const keyRoom = none ? Infinity : t.total - t.long - Math.max(0, runs - 2) * MIN_EASY_KM * perKm;
+    const [a, b] = KEYS[w.phase][distance];
+    const raceFirst = w.phase === 'peak' || w.phase === 'taper' || keys === 2;
+    const strands = raceFirst || turn % 2 === 0 ? [a, b] : [b, a];
+    if (!w.isRecovery) turn++;
+    const at = w.phase === 'taper' ? (isRaceWeek && phase.length > 1 ? 0 : 1) : progress;
+    const fresh = (v?: WorkoutVariant) => !!v && lastUsed.get(v.id) !== w.index - 1;
+    const addKey = (v: WorkoutVariant) => {
+      hardLeft -= hardMinutes(v.steps);
+      keyIdeas.push(library(v, 'key', keyReason(v.type, w.phase, distance), w.index, KEYS[w.phase][distance][0].includes(v.id) ? `${w.phase}-a` : `${w.phase}-b`));
+    };
+    const pair = keys === 2 ? strands.map((ladder) => choose(ladder, w.index, at, fits(0.5))) : [];
+    if (pair.length === 2 && pair[0] && pair[1]) pair.forEach((v) => addKey(v!));
+    else if (keys > 0) {
+      const options = [...strands, FIRST_FASTER].map((ladder) => choose(ladder, w.index, at, fits(1)));
+      const v = options.find(fresh) ?? (w.isRecovery ? undefined : options.find(Boolean));
+      if (v) addKey(v);
+    }
+
+    // Easy runs share what the long run and the key sessions leave, so the week lands near its aim.
+    const left = t.total - t.long - keyIdeas.reduce((sum, i) => sum + (i.variant?.approxMinutes ?? 0), 0);
+    const each = left / Math.max(1, runs - (t.long > 0 ? 1 : 0) - keyIdeas.length);
+    const easyMax = none ? START_MINUTES : Math.max(MIN_EASY_KM * perKm, Math.min(each * 1.06, t.long > 0 ? t.long / (w.isRecovery ? 1.15 : 1.4) : Infinity));
+    const nearEasy = (v: WorkoutVariant) => v.approxMinutes <= easyMax * 1.08 && v.approxMinutes >= easyMax * 0.88;
 
     if (none && !canJog10) {
       const safe = Math.max(START_MINUTES, Math.floor(before / 5) * 5.5);
@@ -447,42 +492,18 @@ export function suggestBlock({ weeks, race, sizing, runsPerWeek, stage, from, lo
       if (quick) {
         const v = variantById('pickups-6x30s')!;
         const reason = isRaceWeek ? 'A few quick steps to shake off the taper. Leave at least a day before the race.' : 'Easy, with a few quick bits so your legs remember how to move fast.';
-        ideas.push(isRaceWeek || v.approxMinutes <= t.long / 1.3 ? library(v, 'easy', reason, w.index, 'strides') : own('strides', 'easy', easyMax, reason));
+        ideas.push(isRaceWeek || nearEasy(v) ? library(v, 'easy', reason, w.index, 'strides') : own('strides', 'easy', easyMax, reason));
       }
       if (!quick || roomy) {
-        const target = w.phase === 'taper' || w.isRecovery ? easyMax * 0.8 : easyMax;
-        const v = none ? undefined : choose(EASY, w.index, 1, (x) => x.approxMinutes <= target * 1.1 && x.approxMinutes >= target * 0.75);
+        const v = none ? undefined : choose(EASY, w.index, 1, nearEasy);
         const reason = w.phase === 'taper' ? 'Short and relaxed. The work is already done.' : w.isRecovery ? 'Relaxed running keeps the rhythm while you recover.' : 'Most of your week should feel like this. It’s where fitness grows.';
-        ideas.push(v ? library(v, 'easy', reason, w.index, 'easy') : own('easy', 'easy', target, reason));
+        ideas.push(v ? library(v, 'easy', reason, w.index, 'easy') : own('easy', 'easy', easyMax, reason));
       }
     }
     if (isRaceWeek && ideas.every((i) => i.type !== 'easy')) ideas.push(own('easy', 'easy', Math.min(easyMax, 25), 'Very easy, a day or two before. Or simply rest.', 'Short easy run'));
     ideas.reverse().sort((a, b) => (a.role === 'long' ? 1 : 0) - (b.role === 'long' ? 1 : 0));
 
-    const weekKm = t.total / MIN_PER_KM;
-    const longest = w.phase === 'taper' ? Math.max(38, t.total * 0.4) : w.isRecovery ? Math.max(t.long / 1.8, 40) : Math.max(t.long / 1.25, 46);
-    const fits = (share: number) => (v: WorkoutVariant) => {
-      const hard = hardMinutes(v.steps);
-      const fast = v.type === 'vo2max' || v.type === 'intervals';
-      return hard <= hardLeft * share && v.approxMinutes <= longest && (!fast || hard / 5 <= Math.min(10, Math.max(3, weekKm * 0.08)));
-    };
-    const [a, b] = KEYS[w.phase][distance];
-    const raceFirst = w.phase === 'peak' || w.phase === 'taper' || keys === 2;
-    const strands = raceFirst || turn % 2 === 0 ? [a, b] : [b, a];
-    if (!w.isRecovery) turn++;
-    const at = w.phase === 'taper' ? (isRaceWeek && phase.length > 1 ? 0 : 1) : progress;
-    const fresh = (v?: WorkoutVariant) => !!v && lastUsed.get(v.id) !== w.index - 1;
-    const addKey = (v: WorkoutVariant) => {
-      hardLeft -= hardMinutes(v.steps);
-      ideas.push(library(v, 'key', keyReason(v.type, w.phase, distance), w.index, KEYS[w.phase][distance][0].includes(v.id) ? `${w.phase}-a` : `${w.phase}-b`));
-    };
-    const pair = keys === 2 ? strands.map((ladder) => choose(ladder, w.index, at, fits(0.5))) : [];
-    if (pair.length === 2 && pair[0] && pair[1]) pair.forEach((v) => addKey(v!));
-    else if (keys > 0) {
-      const options = [...strands, FIRST_FASTER].map((ladder) => choose(ladder, w.index, at, fits(1)));
-      const v = options.find(fresh) ?? (w.isRecovery ? undefined : options.find(Boolean));
-      if (v) addKey(v);
-    }
+    ideas.push(...keyIdeas);
     out.set(w.index, ideas.slice(0, 4));
   });
   return out;
@@ -498,6 +519,7 @@ export function ideasFor(block: Block, input: CheckInput, sizing: Sizing, stage:
     stage,
     from: block.current,
     longestMin: longestBefore(input.plan, input.runs ?? [], today, block.current, input.runner),
+    aims: weekAims(input),
     canJog10,
   });
 }
@@ -524,9 +546,12 @@ export interface Placement {
   days: DayOption[];
   /** The day that fits best, if any does. */
   best?: DayOption;
-  /** The session was too long for now, so it became a run that fits. */
-  trimmed: boolean;
+  /** The session was too long for the runner or the week, so it became a run that fits. */
+  trimmed?: 'runner' | 'week';
 }
+
+/** Rules about how far: a run or its week is longer than suits the runner. */
+const TOO_FAR = new Set(['B1', 'B2', 'B3', 'B5', 'B7', 'E1']);
 
 /** Tries a session on every day of a week and has the guardrails judge each. */
 export function placeIdea(input: CheckInput, weekIndex: number, idea: Idea, today: string): Placement {
@@ -545,10 +570,10 @@ export function placeIdea(input: CheckInput, weekIndex: number, idea: Idea, toda
 
   let days = attempt(idea.variant && pickOf(idea.variant), idea.range);
   let open = days.filter((d) => d.state === 'open');
-  const tooLong = open.length > 0 && open.every((d) => d.verdict === 'blocked' && d.ruleId === 'B1');
-  const trimmed = tooLong && !!idea.variant && (idea.role === 'long' || idea.type === 'easy');
+  const canTrim = !!idea.variant && open.length > 0 && (idea.role === 'long' || idea.type === 'easy');
+  const trimmed = !canTrim ? undefined : open.every((d) => d.ruleId === 'B1') ? 'runner' : open.every((d) => TOO_FAR.has(d.ruleId ?? '')) ? 'week' : undefined;
   if (trimmed) {
-    days = attempt(undefined, sized(idea.variant!.approxMinutes, sizesFor(input.runner, goal).long.unit));
+    days = attempt(undefined, sized(idea.variant!.approxMinutes, sizesFor(input.runner, goal).long.unit, minPerKm(input.runner)));
     open = days.filter((d) => d.state === 'open');
   }
 
@@ -592,13 +617,13 @@ export interface TimeCheck {
 }
 
 /** An honest look at the time available. Advice only: the runner decides. */
-export function checkTime(race: Pick<Race, 'distance' | 'date'>, weeks: Week[], from: number, sizing: Sizing, runsPerWeek: number, longestMin: number, today: string): TimeCheck {
+export function checkTime(race: Pick<Race, 'distance' | 'date'>, weeks: Week[], from: number, sizing: Sizing, runsPerWeek: number, longestMin: number, aims: Map<number, number>, today: string): TimeCheck {
   const { distance, date } = race;
   const name = distanceName(distance);
   const a = `${distance === '5k' || distance === '10k' ? distance.toUpperCase() : name}`;
   const have = weeksUntil(today, date);
   const need = weeksNeeded(distance, sizing.experience);
-  const longest = Math.max(0, ...[...typicalWeeks(weeks, from, distance, sizing, runsPerWeek, longestMin).values()].map((t) => t.long));
+  const longest = Math.max(0, ...[...typicalWeeks(weeks, from, distance, sizing, runsPerWeek, longestMin, aims).values()].map((t) => t.long));
   const reach = Math.round(longest / 5) * 5;
   const options: TimeCheck['options'] = [];
   const shorter = [...DISTANCES].reverse().find((d) => weeksNeeded(d.id, sizing.experience) <= have && RACE_KM[d.id] < RACE_KM[distance]);

@@ -8,6 +8,7 @@ import { Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'rea
 
 import { CATALOG, formatRange } from '@/domain/catalog';
 import { baseXpFor } from '@/domain/habitEngine';
+import { minPerKm } from '@/domain/mileage';
 import { variantMinutes, estimateLoad, LOAD_LABELS } from '@/domain/workoutLibrary';
 import {
   EFFORT_LABEL, MAX_REPS, amount, applyDraft, autoName, draftOf, fitTo, isQuality, maxEffort, newBlock, newRecovery, nudge, ownWorkout, resizeStep, switchRangeUnit, switchUnit, tooLongForType, withEffort,
@@ -47,6 +48,8 @@ export interface WorkoutEditorProps {
   judge?: (s: Session) => Judged;
   /** The longest this run may be on its day, to offer a one-tap fit. */
   maxMinutes?: number;
+  /** The runner's easy minutes per km, to trim runs planned by distance. */
+  perKm?: number;
   /** Start with the session already trimmed to maxMinutes. */
   startFitted?: boolean;
   /** Offer to keep a copy in "My workouts". */
@@ -56,12 +59,12 @@ export interface WorkoutEditorProps {
   onBack?: () => void;
 }
 
-export function WorkoutEditor({ session, original = session, creating, judge, maxMinutes, startFitted, canKeep, saveLabel, onSave, onBack }: WorkoutEditorProps) {
+export function WorkoutEditor({ session, original = session, creating, judge, maxMinutes, perKm = minPerKm(), startFitted, canKeep, saveLabel, onSave, onBack }: WorkoutEditorProps) {
   const { dispatch } = useStore();
   const { height } = useWindowDimensions();
   const [draft, setDraft] = useState<Draft>(() => {
     const d = draftOf(session);
-    return startFitted && maxMinutes ? fitTo(session, d, maxMinutes) : d;
+    return startFitted && maxMinutes ? fitTo(session, d, maxMinutes, perKm) : d;
   });
   const [name, setName] = useState<string | null>(() => (session.name === autoName(original, draftOf(session)) ? null : session.name));
   const [open, setOpen] = useState(() => Math.max(0, draft.blocks.findIndex((b) => b.work.intensity >= 3)));
@@ -76,7 +79,7 @@ export function WorkoutEditor({ session, original = session, creating, judge, ma
   const load = estimateLoad(result.steps).load;
   const judged = judge?.(result);
   const blocked = judged?.verdict === 'blocked';
-  const mins = draft.range ? (draft.range.unit === 'min' ? draft.range.max : draft.range.max * 6) : variantMinutes(result.steps);
+  const mins = draft.range ? (draft.range.unit === 'min' ? draft.range.max : draft.range.max * perKm) : variantMinutes(result.steps);
   const canFit = blocked && !!maxMinutes && mins > maxMinutes;
   const changed = result !== original;
 
@@ -207,7 +210,7 @@ export function WorkoutEditor({ session, original = session, creating, judge, ma
 
       {judged && <VerdictNote judged={judged} />}
       {canFit && (
-        <Button title={`Trim it to ${maxMinutes} min`} icon="contract" size="md" variant="outline" color={C.xp} style={{ marginTop: S.sm }} onPress={() => setDraft(fitTo(original, draft, maxMinutes!))} />
+        <Button title={`Trim it to ${maxMinutes} min`} icon="contract" size="md" variant="outline" color={C.xp} style={{ marginTop: S.sm }} onPress={() => setDraft(fitTo(original, draft, maxMinutes!, perKm))} />
       )}
       <Button title={blocked ? 'Not on this day' : saveLabel} icon={blocked ? 'lock-closed' : 'checkmark'} color={C.success} disabled={blocked} style={{ marginTop: S.md }} onPress={save} />
     </View>

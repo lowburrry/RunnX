@@ -10,6 +10,7 @@ import { PHASES, inBlock, weekFocus } from '@/domain/blockEngine';
 import { CATALOG, UNLOCK_PATH, formatRange, unlockText } from '@/domain/catalog';
 import { DAY_LETTER, addDays, daysBetween, fromISO, mondayOf, prettyDate, toISO } from '@/domain/dates';
 import { capRange } from '@/domain/guardrails';
+import { minPerKm } from '@/domain/mileage';
 import type { PlannedWorkout } from '@/domain/types';
 import { useDerived, useStore } from '@/state/store';
 import { BlockIdeas, useBlock, useBlockWeeks } from '@/ui/blockIdeas';
@@ -131,7 +132,7 @@ export default function PlanTab() {
                 if (!w) return;
                 if (fix === 'remove') dispatch({ type: 'removeRun', id: w.id });
                 if (fix === 'easy') dispatch({ type: 'swap', id: w.id, to: 'easy' });
-                if (fix === 'shorten' && f.maxMinutes) dispatch({ type: 'resize', id: w.id, range: capRange(w.range, f.maxMinutes) });
+                if (fix === 'shorten' && f.maxMinutes) dispatch({ type: 'resize', id: w.id, range: capRange(w.range, f.maxMinutes, minPerKm(d.sizing)) });
               }}
               onRemove={(w) => dispatch({ type: 'removeRun', id: w.id })}
               onMove={setMoving}

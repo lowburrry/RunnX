@@ -12,6 +12,8 @@ import { CATALOG, formatRange } from '@/domain/catalog';
 import { DAY_LONG, addDays, prettyDate, weekday } from '@/domain/dates';
 import { canStillMove } from '@/domain/habitEngine';
 import { clashFor } from '@/domain/hardDays';
+import { minPerKm } from '@/domain/mileage';
+import { removeWorkout } from '@/domain/planEngine';
 import type { WorkoutStep } from '@/domain/types';
 import { variantById } from '@/domain/workoutLibrary';
 import { isTweaked, judgeEdit, longestAllowed, ofPlanned, originalOf, rootId } from '@/domain/workoutTweaks';
@@ -178,7 +180,8 @@ export default function WorkoutDetail() {
             session={ofPlanned(w)}
             original={original}
             judge={(s) => judgeEdit(d.checkInput, w, s)}
-            maxMinutes={longestAllowed(d.checkInput, w.weekIndex, w.date)}
+            maxMinutes={longestAllowed({ ...d.checkInput, plan: removeWorkout(d.checkInput.plan, w.id) }, w.weekIndex, w.date)}
+            perKm={minPerKm(d.checkInput.runner)}
             canKeep
             saveLabel="Save changes"
             onSave={(s) => {

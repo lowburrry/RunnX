@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, TextInput, View, type TextInputProps } from 'react-native';
 
 import { predictRaceTime } from '@/domain/abilityEngine';
-import { DISTANCES, blockOf, challengeName, checkTime, dayAndDate, distanceName, lostRuns, parseTarget, runsAWeek, saferDate, weeksNeeded, type Block, type Race, type TimeCheck } from '@/domain/blockEngine';
+import { DISTANCES, blockOf, challengeName, checkTime, dayAndDate, distanceName, lostRuns, parseTarget, runsAWeek, saferDate, weekAims, weeksNeeded, type Block, type Race, type TimeCheck } from '@/domain/blockEngine';
 import { addDays, mondayOf } from '@/domain/dates';
 import { RECOVERY_DAYS, longestBefore } from '@/domain/guardrails';
 import { reframe } from '@/domain/planEngine';
@@ -73,9 +73,9 @@ function Setup({ saved }: { saved?: Race }) {
     const next = reframe(plan, state.runner, { ...state.goal, race }, today);
     const block = blockOf(next, race, state.runs, today);
     if (!block) return null;
-    const longest = longestBefore(plan, state.runs, today, block.current, state.runner);
-    return { block, lost: lostRuns(plan, next), check: checkTime(race, block.weeks, block.current, sizing, runsAWeek(checkInput.goal), longest, today) };
-  }, [race, plan, state.runner, state.goal, state.runs, today, sizing, checkInput.goal]);
+    const longest = longestBefore(plan, state.runs, today, block.current, checkInput.runner);
+    return { block, lost: lostRuns(plan, next), check: checkTime(race, block.weeks, block.current, sizing, runsAWeek(checkInput.goal), longest, weekAims({ ...checkInput, plan: next, goal: { ...state.goal, race } }), today) };
+  }, [race, plan, state.runner, state.goal, state.runs, today, sizing, checkInput]);
 
   const save = () => {
     if (!race) return;

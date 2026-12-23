@@ -8,7 +8,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { CATALOG, formatRange } from '@/domain/catalog';
 import { DAY_LONG, DAY_SHORT, addDays, prettyDate, weekday } from '@/domain/dates';
-import { PHASES, blockOf, ideasFor, isAdded, placeIdea, runsAWeek, typicalWeeks, type Block, type DayOption, type Idea } from '@/domain/blockEngine';
+import { PHASES, blockOf, ideasFor, isAdded, placeIdea, runsAWeek, typicalWeeks, weekAims, type Block, type DayOption, type Idea } from '@/domain/blockEngine';
 import { longestBefore } from '@/domain/guardrails';
 import { LOAD_LABELS } from '@/domain/workoutLibrary';
 import { useDerived, useStore } from '@/state/store';
@@ -40,7 +40,7 @@ export function useBlockWeeks(block: Block | null) {
     const longest = longestBefore(checkInput.plan, checkInput.runs, today, block.current, checkInput.runner);
     return {
       ideas: ideasFor(block, checkInput, sizing, stage, today, canJog),
-      typical: typicalWeeks(block.weeks, block.current, block.race.distance, sizing, runsAWeek(checkInput.goal), longest),
+      typical: typicalWeeks(block.weeks, block.current, block.race.distance, sizing, runsAWeek(checkInput.goal), longest, weekAims(checkInput)),
     };
   }, [block, checkInput, sizing, stage, today, canJog]);
 }
@@ -162,7 +162,7 @@ function AddIdeaSheet({ idea, weekIndex, onClose, onEasyFirst }: { idea: Idea | 
       {idea.variant && !placed.trimmed && <Txt v="small" color={C.inkSoft} style={{ marginTop: S.md }}>{idea.variant.howTo}</Txt>}
       {placed.trimmed && (
         <Txt v="small" color={C.inkSoft} style={{ marginTop: S.md }}>
-          {idea.title} is more than 10% longer than your longest run lately, so this is a size that suits you now.
+          {idea.title} is more than {placed.trimmed === 'week' ? 'this week has room for' : '10% longer than your longest run lately'}, so this is a size that suits you now.
         </Txt>
       )}
 

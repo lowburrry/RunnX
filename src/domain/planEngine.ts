@@ -7,11 +7,12 @@
  */
 import { CATALOG, buildSteps, rangeFor, runSizes, type RunSizes } from './catalog';
 import { addDays, daysBetween, mondayOf } from './dates';
+import type { Paced } from './mileage';
 import { variantMinutes } from './workoutLibrary';
 import type { Goal, Phase, PhaseName, Plan, PlannedWorkout, Range, Runner, WorkoutStep, WorkoutType } from './types';
 
 /** What run sizes are based on: the runner's level and current running. */
-export type Sizing = Pick<Runner, 'experience'> & Partial<Pick<Runner, 'weeklyKm' | 'runsPerWeekNow' | 'longestRecentKm'>>;
+export type Sizing = Paced & Pick<Runner, 'experience'> & Partial<Pick<Runner, 'weeklyKm' | 'runsPerWeekNow' | 'longestRecentKm'>>;
 
 export interface BlockInput {
   runner: Sizing;
@@ -22,7 +23,7 @@ export interface BlockInput {
 
 const RACE_KM: Record<string, number> = { '5k': 5, '10k': 10, half: 21.1, marathon: 42.2 };
 
-const DEFAULT_WEEKLY_KM: Record<Runner['experience'], number> = { none: 6, some: 15, lots: 40 };
+export const DEFAULT_WEEKLY_KM: Record<Runner['experience'], number> = { none: 6, some: 15, lots: 40 };
 
 /** Easy and long run sizes for a runner. Absolute beginners run by time. */
 export function sizesFor(s: Sizing, goal?: Goal): RunSizes {
@@ -43,7 +44,9 @@ export function defaultRange(type: WorkoutType, s: Sizing, goal?: Goal): Range {
     const km = RACE_KM[goal.race.distance];
     return { min: km, max: km, unit: 'km' };
   }
-  return rangeFor(type, sizesFor(s, goal));
+  const range = rangeFor(type, sizesFor(s, goal));
+  // Sessions built from set steps take as long as their steps, however far the runner's easy runs are.
+  return CATALOG[type].hard ? rangeOfSteps(buildSteps(type, range)) : range;
 }
 
 /** Without a race the plan simply rolls on, this many weeks at a time. */

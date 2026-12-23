@@ -6,7 +6,8 @@
  */
 import { CATALOG, buildSteps, formatRange } from './catalog';
 import { addDays, daysBetween, weekday } from './dates';
-import { capRange, judgeChange, longestBefore, safeRange, type CheckInput, type Verdict } from './guardrails';
+import { capRange, judgeChange, longestBefore, roomLeft, safeRange, sizingFor, type CheckInput, type Verdict } from './guardrails';
+import { minPerKm } from './mileage';
 import { addWorkout, defaultRange, rangeOfSteps, removeWorkout, type Sizing, type VariantPick } from './planEngine';
 import type { Goal, Plan, PlannedWorkout, Range, WorkoutStep, WorkoutType } from './types';
 import { XP_MULTIPLIER, estimateLoad, variantById, variantMinutes, type WorkoutVariant } from './workoutLibrary';
@@ -153,8 +154,8 @@ export const newBlock = (): Block => {
 export const newRecovery = (): WorkoutStep => ({ kind: 'recover', label: 'Easy jog', value: 2, unit: 'min', intensity: 1 });
 
 /** Trims a session until it fits within a number of minutes: repeats first, then the length of the blocks. */
-export function fitTo(s: Pick<Session, 'type' | 'steps'>, draft: Draft, max: number): Draft {
-  if (draft.range) return { ...draft, range: capRange(draft.range, max) };
+export function fitTo(s: Pick<Session, 'type' | 'steps'>, draft: Draft, max: number, perKm: number): Draft {
+  if (draft.range) return { ...draft, range: capRange(draft.range, max, perKm) };
   let d = draft;
   const total = () => variantMinutes(stepsOf(s, d));
   const change = (i: number, b: Block) => { d = { ...d, blocks: d.blocks.map((x, k) => (k === i ? b : x)) }; };
@@ -316,7 +317,7 @@ export function companyFor(input: CheckInput, weekIndex: number, date: string, s
     .sort((a, b) => Number(goal.habit.days.includes(weekday(b))) - Number(goal.habit.days.includes(weekday(a))) || Math.abs(daysBetween(date, b)) - Math.abs(daysBetween(date, a)));
   const company: Company[] = [];
   for (const d of free.slice(0, MAX_COMPANY)) {
-    const session = standardSession('easy', safeRange(input, weekIndex, d, defaultRange('easy', sizing, goal)));
+    const session = standardSession('easy', safeRange(input, weekIndex, d, defaultRange('easy', sizingFor(input, weekIndex, sizing), goal)));
     company.push({ date: d, session });
     next = placed(next, goal, weekIndex, d, session);
     const { verdict, ruleId } = judgeChange(input, next, weekIndex);
@@ -338,8 +339,10 @@ export function judgeEdit(input: CheckInput, w: PlannedWorkout, s: Session): Jud
   return now.ruleId === next.ruleId && eased ? { ...next, verdict: 'warn' } : next;
 }
 
-/** The longest a run may be on a day, in minutes, or undefined when there is nothing to compare with. */
+/** The longest a new run may be on a day, in minutes, or undefined when there is nothing to compare with. */
 export function longestAllowed(input: CheckInput, weekIndex: number, date: string): number | undefined {
   const longest = longestBefore(input.plan, input.runs ?? [], date, weekIndex, input.runner);
-  return longest > 0 ? Math.floor(longest * 1.1) : undefined;
+  const room = roomLeft(input, weekIndex);
+  const most = Math.min(longest > 0 ? longest * 1.1 : Infinity, room ? room * minPerKm(input.runner) : Infinity);
+  return Number.isFinite(most) ? Math.floor(most) : undefined;
 }

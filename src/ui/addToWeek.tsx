@@ -11,6 +11,7 @@ import { CATALOG } from '@/domain/catalog';
 import { DAY_LETTER, DAY_LONG, DAY_SHORT, addDays, prettyDate, weekday } from '@/domain/dates';
 import type { CheckInput } from '@/domain/guardrails';
 import { baseXpFor } from '@/domain/habitEngine';
+import { minPerKm } from '@/domain/mileage';
 import { weekIndexOf, type Sizing } from '@/domain/planEngine';
 import type { PlannedWorkout } from '@/domain/types';
 import { companyFor, isTweaked, judgeOnDay, longestAllowed, pickOf, sessionMinutes, type Company, type Judged, type Session } from '@/domain/workoutTweaks';
@@ -86,6 +87,7 @@ function AddFlow({ start, onClose }: { start: Session; onClose: () => void }) {
   const { height } = useWindowDimensions();
   const plan = state.plan!;
   const { today, checkInput } = d;
+  const perKm = minPerKm(checkInput.runner);
   const first = d.current?.week.index ?? weekIndexOf(plan, today);
   const [session, setSession] = useState(start);
   const [picked, setPicked] = useState<string | null>(null);
@@ -129,6 +131,7 @@ function AddFlow({ start, onClose }: { start: Session; onClose: () => void }) {
           startFitted={editing === 'fitted'}
           judge={(s) => judgeLanding(checkInput, day.weekIndex, day.date, s, d.sizing, today)}
           maxMinutes={cap}
+          perKm={perKm}
           canKeep
           saveLabel="Use this version"
           onBack={() => setEditing(null)}
@@ -146,7 +149,7 @@ function AddFlow({ start, onClose }: { start: Session; onClose: () => void }) {
     setAdded({ day, known: new Set(plan.workouts.map((w) => w.id)) });
   };
   const blocked = !day || day.verdict === 'blocked';
-  const tooLong = blocked && !!cap && Math.max(sessionMinutes(session), session.range.unit === 'min' ? session.range.max : session.range.max * 6) > cap;
+  const tooLong = blocked && !!cap && Math.max(sessionMinutes(session), session.range.unit === 'min' ? session.range.max : session.range.max * perKm) > cap;
 
   return (
     <Sheet visible onClose={onClose}>
