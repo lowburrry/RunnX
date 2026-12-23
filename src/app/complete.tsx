@@ -10,14 +10,17 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSeque
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatRange } from '@/domain/catalog';
+import { upcomingClash } from '@/domain/hardDays';
 import type { FinishedRun, PlannedWorkout } from '@/domain/types';
-import { useStore, type RunResult } from '@/state/store';
+import { useDerived, useStore, type RunResult } from '@/state/store';
 import { Appear, LevelUpScene, Medal, Scene, ShockRing, SparkBurst, XpBurst, backOut, easeOut, hump, span, useCue, useHaptic, useTimeline, xpBurstLength, type Clock } from '@/ui/celebrations';
 import { Confetti, Flame, LiveFlame } from '@/ui/graphics';
+import { HardDayCard } from '@/ui/hardDay';
 import { Button, Card, Icon, Pill, Rise, Txt, tap } from '@/ui/kit';
+import { RescheduleSheet } from '@/ui/reschedule';
 import { C, F, R, S, shade } from '@/ui/theme';
 
-type Stage = 'xp' | 'level' | 'week' | 'effort';
+type Stage = 'xp' | 'level' | 'week' | 'effort' | 'hard-day';
 
 const EFFORT = [
   { v: 1, icon: 'happy', label: 'Very easy', color: C.success },
@@ -29,26 +32,62 @@ const EFFORT = [
 
 export default function Complete() {
   const { state, dispatch } = useStore();
+  const { today } = useDerived();
   const res = state.lastResult;
   const run = state.runs.find((r) => r.id === res?.runId);
   const planned = state.plan?.workouts.find((w) => w.id === res?.workoutId);
-  const stages: Stage[] = ['xp', ...(res && res.levelAfter > res.levelBefore ? (['level'] as Stage[]) : []), 'week', 'effort'];
+  const stages: Stage[] = ['xp', ...(res && res.levelAfter > res.levelBefore ? (['level'] as Stage[]) : []), 'week', 'effort', 'hard-day'];
   const [i, setI] = useState(0);
+  const [openRun, setOpenRun] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [effort, setEffort] = useState<number | null>(run?.effort ?? null);
   const stage = stages[i];
 
   if (!res) return <Redirect href="/today" />;
 
+  // Only this run: is a hard workout waiting the day after it?
+  const clash = run && upcomingClash([{ ...run, effort: effort ?? undefined }], state.plan, today);
   const next = () => setI(i + 1);
-  const finish = (open: boolean) => {
-    if (effort) dispatch({ type: 'rateEffort', runId: res.runId, effort });
+  const leave = (open: boolean) => {
     router.replace('/today');
     if (open) router.push(`/run/${res.runId}`);
+  };
+  const rate = (open: boolean) => {
+    if (effort) dispatch({ type: 'rateEffort', runId: res.runId, effort });
+    if (!clash) return leave(open);
+    setOpenRun(open);
+    next();
   };
 
   if (stage === 'xp') return <XpStage res={res} total={state.runner.xp} partial={partialText(run, planned, res.xp.completion)} onNext={next} />;
   if (stage === 'level') return <LevelUpScene from={res.levelBefore} to={res.levelAfter} onNext={next} />;
   if (stage === 'week') return <WeekStage res={res} onNext={next} />;
+  if (stage === 'hard-day') {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+        <View style={{ flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, justifyContent: 'center', gap: S.xl }}>
+          {clash ? (
+            <Rise>
+              <Txt v="h1" center style={{ marginBottom: S.lg }}>Before you go</Txt>
+              <HardDayCard clash={clash} onMove={() => setMoving(true)} onKeep={() => leave(openRun)} />
+            </Rise>
+          ) : (
+            <Rise style={{ alignItems: 'center', gap: S.md }}>
+              <Icon name="checkmark-circle" size={72} color={C.success} />
+              <Txt v="h1" center>Good call</Txt>
+              <Txt v="body" center color={C.inkSoft}>Your legs get the time they need, and the work you did today pays off.</Txt>
+            </Rise>
+          )}
+        </View>
+        {!clash && (
+          <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.xl }}>
+            <Button title="Done" color={C.success} onPress={() => leave(openRun)} />
+          </View>
+        )}
+        <RescheduleSheet workout={moving && clash ? clash.workout : null} onClose={() => setMoving(false)} />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
@@ -64,8 +103,8 @@ export default function Complete() {
             </View>
           </Rise>
         </View>
-        <Button title={effort ? 'Done' : 'Skip'} color={effort ? C.success : C.muted} onPress={() => finish(false)} />
-        <Button title="See this run" icon="stats-chart" variant="ghost" color={C.xp} onPress={() => finish(true)} style={{ marginTop: S.sm }} />
+        <Button title={effort ? 'Done' : 'Skip'} color={effort ? C.success : C.muted} onPress={() => rate(false)} />
+        <Button title="See this run" icon="stats-chart" variant="ghost" color={C.xp} onPress={() => rate(true)} style={{ marginTop: S.sm }} />
       </View>
     </SafeAreaView>
   );
@@ -99,7 +138,19 @@ function XpStage({ res, total, partial, onNext }: { res: RunResult; total: numbe
         {xp.rangeBonus > 0 && <Pill icon="locate" text={`In range +${xp.rangeBonus}`} color={C.successDark} tint={C.successTint} />}
         {xp.multiplier > 1 && <Pill icon="flame" text={`Streak bonus ×${xp.multiplier.toFixed(1)}`} color={C.brandDark} tint={C.brandTint} />}
       </Appear>
-      {partial && (
+      {xp.less && !xp.capped && (
+        <Appear t={t} at={settled} style={{ marginTop: S.md, width: '100%' }}>
+          <Card color={C.warnTint} border="#FFE0A3" style={{ flexDirection: 'row', gap: S.sm }}>
+            <Icon name={xp.less === 'hard-days' ? 'bed' : 'calendar-outline'} size={20} color={C.warn} />
+            <Txt v="small" color="#92400E" style={{ flex: 1, fontFamily: F.bold }}>
+              {xp.less === 'hard-days'
+                ? 'Two hard days in a row, so this one earns no XP. Easy days in between are what make you fitter. Your run is saved and counts for your week.'
+                : 'This run wasn’t in your plan, so it earns a little less XP. It’s saved as its own run and counts for your week.'}
+            </Txt>
+          </Card>
+        </Appear>
+      )}
+      {partial && xp.less !== 'hard-days' && (
         <Appear t={t} at={settled} style={{ marginTop: S.md, width: '100%' }}>
           <Card color={C.successTint} border="#BBF0CF" style={{ flexDirection: 'row', gap: S.sm }}>
             <Icon name="leaf" size={20} color={C.successDark} />

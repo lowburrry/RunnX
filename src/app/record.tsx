@@ -6,25 +6,31 @@
 import AsyncStorage from '@/lib/storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { saveRoute } from '@/data/routes';
 import { CATALOG, expandSteps, formatRange } from '@/domain/catalog';
-import { toISO } from '@/domain/dates';
+import { DAY_LONG, prettyDate, toISO, weekday } from '@/domain/dates';
+import { canStillMove, openWorkoutsOn } from '@/domain/habitEngine';
+import { clashFor } from '@/domain/hardDays';
 import { formatDuration } from '@/domain/raceReview';
 import { amountText, layoutOf, rangeValue, type LiveRun, type RunSetup } from '@/domain/recorder';
 import { fullTrack } from '@/domain/runMath';
 import { HAS_SOUND, playCue, unlockCues } from '@/lib/cues';
 import { gpsPermission, openGpsSettings } from '@/lib/location';
 import { clearRun, elapsedMs, nextStep, pauseRun, resumeRun, signalOf, startRun, turnOffGps, turnOnGps, useLiveRun, wrapUp, type Gps } from '@/state/liveRun';
-import { useStore } from '@/state/store';
+import type { PlannedWorkout } from '@/domain/types';
+import { useDerived, useStore } from '@/state/store';
 import { CloseButton, Sheet } from '@/ui/chrome';
 import { TypeBadge } from '@/ui/graphics';
+import { HardDayCard } from '@/ui/hardDay';
 import { Button, Icon, Pill, Rise, Txt, tap } from '@/ui/kit';
 import { CueBanner, DIM, FreeView, HoldToFinish, LiveNote, RaceView, RangeView, SignalPill, StepsChart, StepsView, stepColor } from '@/ui/recordViews';
+import { RescheduleSheet } from '@/ui/reschedule';
 import { C, F, R, S, shade } from '@/ui/theme';
+import { EffortChips, WhichRun, missingAnswer, savedAnswer, type RunAnswer } from '@/ui/whichRun';
 
 const WEB = Platform.OS === 'web';
 const TIPS_KEY = 'runnx/recorder/screenTip';
@@ -50,12 +56,21 @@ function useFlag(key: string): [boolean | null, (on: boolean) => void] {
 
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/today'));
 
+interface Saving {
+  km?: number;
+  answer?: RunAnswer;
+  effort?: number;
+}
+
 export default function Record() {
   const { id, showup, free } = useLocalSearchParams<{ id?: string; showup?: string; free?: string }>();
   const { state, dispatch } = useStore();
   const { loaded, run, gps, screenStaysOn } = useLiveRun();
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  const { today } = useDerived();
+  const [moving, setMoving] = useState(false);
+  const [anyway, setAnyway] = useState(false);
   const planned = state.plan?.workouts.find((w) => w.id === id);
   const raceDate = state.goal.race?.date;
 
@@ -71,7 +86,7 @@ export default function Record() {
     if (alreadySaved && !saving) clearRun();
   }, [alreadySaved, saving]);
 
-  const save = async (typedKm?: number) => {
+  const save = async ({ km: typedKm, answer, effort }: Saving = {}) => {
     if (savingRef.current) return;
     const done = wrapUp();
     if (!done) return;
@@ -80,16 +95,18 @@ export default function Record() {
     const { run: r, summary, route } = done;
     const { distanceKm, durationMin, ...details } = summary;
     const hasRoute = !!route && (await saveRoute(r.id, route));
+    const own = answer && savedAnswer(answer);
     dispatch({
       type: 'finishRun',
       id: r.id,
-      workoutId: r.free ? 'unplanned' : r.workoutId,
+      workoutId: own?.workoutId ?? r.workoutId,
+      kind: r.free ? own?.kind : r.type,
       distanceKm: typedKm ?? distanceKm,
       durationMin,
       source: 'app',
       showUp: r.showUp,
       date: toISO(new Date(r.startedAt)),
-      details: { ...details, startedAt: new Date(r.startedAt).toISOString(), hasRoute: hasRoute || undefined, isRace: r.isRace || undefined },
+      details: { ...details, startedAt: new Date(r.startedAt).toISOString(), hasRoute: hasRoute || undefined, isRace: r.isRace || own?.isRace, effort },
     });
     clearRun();
     router.replace('/complete');
@@ -101,7 +118,7 @@ export default function Record() {
   };
 
   if (!loaded || saving || alreadySaved) return <View style={{ flex: 1, backgroundColor: C.night }} />;
-  if (run?.recovered) return <Recovered run={run} onSave={() => save()} onDiscard={discard} />;
+  if (run?.recovered) return <Recovered run={run} onSave={save} onDiscard={discard} />;
   if (run) return <Recording run={run} gps={gps} screenStaysOn={screenStaysOn} onSave={save} onDiscard={discard} />;
   if (!setup) {
     return (
@@ -112,7 +129,46 @@ export default function Record() {
       </SafeAreaView>
     );
   }
+  if (planned && (planned.finishedRunId || planned.date !== today)) return <NotToday workout={planned} />;
+  const clash = planned && !showup && !anyway ? clashFor(planned, state.runs, state.plan) : undefined;
+  if (clash) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: C.night }}>
+        <View style={[frame, { padding: S.lg }]}>
+          <CloseButton icon="chevron-down" color={DIM} onPress={leave} />
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <HardDayCard clash={clash} onMove={() => setMoving(true)} onKeep={() => setAnyway(true)} />
+          </View>
+        </View>
+        <RescheduleSheet workout={moving ? clash.workout : null} onClose={() => setMoving(false)} />
+      </SafeAreaView>
+    );
+  }
   return <GetReady setup={setup} gps={gps} />;
+}
+
+/** A workout only counts on its own day, so any other day it can be moved but not started. */
+function NotToday({ workout }: { workout: PlannedWorkout }) {
+  const { today } = useDerived();
+  const [moving, setMoving] = useState(false);
+  const done = !!workout.finishedRunId;
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.night }}>
+      <View style={[frame, { padding: S.xl, justifyContent: 'center', gap: S.lg }]}>
+        <View style={{ alignItems: 'center', gap: S.md }}>
+          <TypeBadge type={workout.type} size={72} />
+          <Txt v="h1" color="#fff" center>{done ? 'You’ve already done this one' : `This one is planned for ${DAY_LONG[weekday(workout.date)]} ${prettyDate(workout.date)}`}</Txt>
+          <Txt v="body" color={DIM} center>
+            {done ? 'Fancy another? A free run is saved on its own.' : 'You complete a workout on the day it’s planned. Move it to today, or go for a free run that’s saved on its own.'}
+          </Txt>
+        </View>
+        {canStillMove(workout, today) && <Button title="Move it" icon="swap-horizontal" onPress={() => setMoving(true)} />}
+        <Button title="Start a free run" variant="outline" onPress={() => router.replace('/record?free=1')} />
+        <Button title="Back" variant="ghost" color={DIM} onPress={leave} />
+      </View>
+      <RescheduleSheet workout={moving ? workout : null} onClose={() => setMoving(false)} />
+    </SafeAreaView>
+  );
 }
 
 const frame = { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center' } as const;
@@ -282,8 +338,9 @@ function GpsHelp({ visible, onClose }: { visible: boolean; onClose: () => void }
 
 const SHORT_MS = 2 * 60000;
 
-function Recording({ run, gps, screenStaysOn, onSave, onDiscard }: { run: LiveRun; gps: Gps; screenStaysOn: boolean; onSave: (km?: number) => void; onDiscard: () => void }) {
+function Recording({ run, gps, screenStaysOn, onSave, onDiscard }: { run: LiveRun; gps: Gps; screenStaysOn: boolean; onSave: (saving?: Saving) => void; onDiscard: () => void }) {
   const now = useNow(500);
+  const { canBuild } = useDerived();
   const [ending, setEnding] = useState(false);
   const [muted, setMuted] = useFlag(SOUND_KEY);
   const signal = run.gps ? signalOf(gps, now) : 'off';
@@ -306,8 +363,8 @@ function Recording({ run, gps, screenStaysOn, onSave, onDiscard }: { run: LiveRu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cueN, cueKind]);
 
-  // Too short, or nothing measured: ask before saving.
-  const needsAsking = elapsedMs(run, now) < SHORT_MS || run.tracker.dist < 50;
+  // Too short, nothing measured, or a free run RunnX knows nothing about: ask before saving.
+  const needsAsking = (run.free && canBuild) || elapsedMs(run, now) < SHORT_MS || run.tracker.dist < 50;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.night }}>
@@ -374,7 +431,15 @@ const parseKm = (text: string) => {
   return km > 0 && km <= 200 ? km : undefined;
 };
 
-function FinishSheet({ run, now, onClose, onSave, onDiscard }: { run: LiveRun; now: number; onClose: () => void; onSave: (km?: number) => void; onDiscard: () => void }) {
+function FinishSheet({ run, now, onClose, onSave, onDiscard }: { run: LiveRun; now: number; onClose: () => void; onSave: (saving?: Saving) => void; onDiscard: () => void }) {
+  const { state } = useStore();
+  const { canBuild } = useDerived();
+  const { height } = useWindowDimensions();
+  const open = run.free ? openWorkoutsOn(state.plan, toISO(new Date(run.startedAt))) : [];
+  const ask = !!run.free && (canBuild || open.length > 0);
+  const [answer, setAnswer] = useState<RunAnswer | undefined>(open.length ? undefined : {});
+  const [effort, setEffort] = useState<number>();
+  const missing = ask ? missingAnswer(answer, canBuild, effort) : null;
   const [sure, setSure] = useState(false);
   const [text, setText] = useState('');
   const ms = elapsedMs(run, now);
@@ -395,7 +460,13 @@ function FinishSheet({ run, now, onClose, onSave, onDiscard }: { run: LiveRun; n
             <TextInput accessibilityLabel="Distance in km" value={text} onChangeText={setText} keyboardType="decimal-pad" placeholder="km, if you know" placeholderTextColor={C.muted} style={{ fontFamily: F.bold, fontSize: 18, color: C.ink, borderWidth: 2, borderColor: C.line, borderRadius: R.md, padding: S.md }} />
           </View>
         )}
-        <Button title="Save run" icon="checkmark" color={C.success} onPress={() => onSave(noDistance ? parseKm(text) : undefined)} />
+        {ask && (
+          <ScrollView style={{ maxHeight: height * 0.45 }} contentContainerStyle={{ gap: S.lg }}>
+            <WhichRun open={open} answer={answer} onChange={setAnswer} askKind={canBuild} />
+            {answer?.kind === 'unsure' && <EffortChips value={effort} onChange={setEffort} />}
+          </ScrollView>
+        )}
+        <Button title={missing ?? 'Save run'} icon={missing ? undefined : 'checkmark'} disabled={!!missing} color={C.success} onPress={() => onSave({ km: noDistance ? parseKm(text) : undefined, answer: ask ? answer : undefined, effort })} />
         <Button title="Keep going" variant="outline" color={C.xp} onPress={onClose} />
         <Button title={sure ? 'Tap again to throw it away' : 'Discard run'} icon="trash" variant="ghost" color={C.danger} onPress={() => (sure ? onDiscard() : setSure(true))} />
       </View>
@@ -403,8 +474,10 @@ function FinishSheet({ run, now, onClose, onSave, onDiscard }: { run: LiveRun; n
   );
 }
 
-function Recovered({ run, onSave, onDiscard }: { run: LiveRun; onSave: () => void; onDiscard: () => void }) {
+function Recovered({ run, onSave, onDiscard }: { run: LiveRun; onSave: (saving?: Saving) => void; onDiscard: () => void }) {
   const [sure, setSure] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const { canBuild } = useDerived();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.night }}>
       <View style={[frame, { padding: S.xl, justifyContent: 'center', gap: S.lg }]}>
@@ -419,10 +492,11 @@ function Recovered({ run, onSave, onDiscard }: { run: LiveRun; onSave: () => voi
             <Pill icon="footsteps" text={`${(run.tracker.dist / 1000).toFixed(2)} km`} color="#fff" tint={C.nightSoft} />
           </View>
         </View>
-        <Button title="Save it as it is" icon="checkmark" color={C.success} onPress={onSave} />
+        <Button title="Save it as it is" icon="checkmark" color={C.success} onPress={() => (run.free && canBuild ? setEnding(true) : onSave())} />
         <Button title="Carry on running" icon="play" color={C.xp} onPress={() => { unlockCues(); resumeRun(); }} />
         <Button title={sure ? 'Tap again to throw it away' : 'Discard run'} variant="ghost" color="#FCA5A5" onPress={() => (sure ? onDiscard() : setSure(true))} />
       </View>
+      {ending && <FinishSheet run={run} now={run.savedAt} onClose={() => setEnding(false)} onSave={onSave} onDiscard={onDiscard} />}
     </SafeAreaView>
   );
 }

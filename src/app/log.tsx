@@ -7,20 +7,17 @@ import { useRef, useState } from 'react';
 import { ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { formatRange } from '@/domain/catalog';
-import { DAY_LONG, DAY_SHORT, addDays, daysBetween, prettyDate, weekday } from '@/domain/dates';
-import { completionOf, matchRun } from '@/domain/habitEngine';
+import { DAY_LONG, DAY_SHORT, addDays, prettyDate, weekday } from '@/domain/dates';
+import { canStillMove, completionOf, openWorkoutsOn } from '@/domain/habitEngine';
 import { formatDuration } from '@/domain/raceReview';
 import { useDerived, useStore } from '@/state/store';
 import { PageHeader } from '@/ui/chrome';
-import { TypeBadge } from '@/ui/graphics';
-import { Button, Card, Chip, Icon, Txt, tap } from '@/ui/kit';
+import { Button, Card, Chip, Txt, tap } from '@/ui/kit';
+import { RescheduleSheet } from '@/ui/reschedule';
 import { C, F, R, S } from '@/ui/theme';
+import { EffortChips, WhichRun, missingAnswer, savedAnswer, type RunAnswer } from '@/ui/whichRun';
 
 const DAYS_BACK = 14;
-const EFFORT = ['Very easy', 'Easy', 'Steady', 'Hard', 'All out'];
-/** Matches no planned workout, so the store doesn't pick one itself. */
-const UNPLANNED = 'unplanned';
 
 const num = (text: string) => {
   const n = parseFloat(text.replace(',', '.'));
@@ -30,7 +27,7 @@ const num = (text: string) => {
 export default function LogRun() {
   const { workoutId, date: day } = useLocalSearchParams<{ workoutId?: string; date?: string }>();
   const { state, dispatch } = useStore();
-  const { today } = useDerived();
+  const { today, canBuild } = useDerived();
   const workouts = state.plan?.workouts ?? [];
   const asked = workouts.find((w) => w.id === workoutId && !w.finishedRunId);
   const earliest = addDays(today, -DAYS_BACK);
@@ -38,10 +35,10 @@ export default function LogRun() {
   const [date, setDate] = useState(
     requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && addDays(requested, 0) === requested && requested >= earliest && requested <= today ? requested : today,
   );
-  const [picked, setPicked] = useState<string | undefined>(asked?.id);
+  const [picked, setPicked] = useState<RunAnswer>();
+  const [moving, setMoving] = useState(false);
   const [km, setKm] = useState('');
   const [time, setTime] = useState({ h: '', m: '', s: '' });
-  const [race, setRace] = useState(false);
   const [more, setMore] = useState(false);
   const [climb, setClimb] = useState('');
   const [hr, setHr] = useState('');
@@ -49,11 +46,12 @@ export default function LogRun() {
   const [notes, setNotes] = useState('');
   const submitted = useRef(false);
 
-  const near = workouts.filter((w) => !w.finishedRunId && (w.id === picked || Math.abs(daysBetween(w.date, date)) <= 3));
-  const taken = new Set(state.runs.flatMap((r) => r.plannedWorkoutId ?? []));
-  const guess = state.plan ? matchRun(state.plan, { date }, taken)?.id : undefined;
-  const choice = picked ?? guess ?? UNPLANNED;
-  const chosen = near.find((w) => w.id === choice);
+  // Only that day's own workouts can be completed. With two on a day, the runner chooses.
+  const open = openWorkoutsOn(state.plan, date);
+  const expected = open.find((w) => w.id === asked?.id) ?? (open.length === 1 ? open[0] : undefined);
+  const answer: RunAnswer | undefined = picked ?? (expected ? { workoutId: expected.id } : open.length ? undefined : {});
+  const chosen = open.find((w) => w.id === answer?.workoutId);
+  const otherDay = asked && asked.date !== date ? asked : undefined;
 
   const distanceKm = Math.round(num(km) * 100) / 100;
   const sec = num(time.h) * 3600 + num(time.m) * 60 + num(time.s);
@@ -63,15 +61,17 @@ export default function LogRun() {
   const bpm = Math.round(num(hr));
   const share = chosen && sec > 0 ? completionOf(chosen, { distanceKm, durationMin }) : 1;
   const problem =
-    sec <= 0 ? 'Add your time' : sec > 24 * 3600 || distanceKm > 200 ? 'Check the numbers' : pace !== null && pace < 120 ? 'That pace is too fast' : hr && (bpm < 40 || bpm > 230) ? 'Check the heart rate' : null;
+    sec <= 0 ? 'Add your time' : sec > 24 * 3600 || distanceKm > 200 ? 'Check the numbers' : pace !== null && pace < 120 ? 'That pace is too fast' : hr && (bpm < 40 || bpm > 230) ? 'Check the heart rate' : missingAnswer(answer, canBuild, effort);
 
   const save = () => {
-    if (problem || submitted.current) return;
+    if (problem || !answer || submitted.current) return;
     submitted.current = true;
+    const { workoutId, kind, isRace } = savedAnswer(answer);
     tap('success');
     dispatch({
       type: 'finishRun',
-      workoutId: choice,
+      workoutId,
+      kind,
       distanceKm,
       durationMin,
       source: 'manual',
@@ -81,7 +81,7 @@ export default function LogRun() {
         avgHr: bpm || undefined,
         effort,
         notes: notes.trim() || undefined,
-        isRace: (chosen ? chosen.type === 'timetrial' && chosen.date === state.goal.race?.date : race) || undefined,
+        isRace: (chosen ? chosen.type === 'timetrial' && chosen.date === state.goal.race?.date : isRace) || undefined,
       },
     });
     dispatch({ type: 'completeQuest', id: 'manual' });
@@ -103,7 +103,7 @@ export default function LogRun() {
             {Array.from({ length: DAYS_BACK + 1 }, (_, i) => {
               const day = addDays(today, -i);
               const label = i === 0 ? 'Today' : i === 1 ? 'Yesterday' : `${DAY_SHORT[weekday(day)]} ${prettyDate(day)}`;
-              return <Chip key={day} label={label} selected={date === day} onPress={() => { setDate(day); if (picked !== asked?.id) setPicked(undefined); }} />;
+              return <Chip key={day} label={label} selected={date === day} onPress={() => { setDate(day); setPicked(undefined); }} />;
             })}
           </ScrollView>
         </View>
@@ -129,36 +129,26 @@ export default function LogRun() {
           {odd && <Txt v="small" color="#B45309">That’s an unusual pace. Is the time in the right boxes?</Txt>}
         </View>
 
-        {near.length > 0 && (
-          <View style={{ gap: S.sm }}>
-            <Txt v="h3">Was it one of these?</Txt>
-            {near.map((w) => (
-              <Choice key={w.id} on={w.id === choice} onPress={() => setPicked(w.id)} badge={<TypeBadge type={w.type} size={38} />} title={w.title} text={`${DAY_LONG[weekday(w.date)]} · ${formatRange(w.range)}`} />
-            ))}
-            <Choice on={choice === UNPLANNED} onPress={() => setPicked(UNPLANNED)} title="No, something else" />
-            {chosen && share < 1 && (
-              <Txt v="small" color={C.inkSoft}>That’s about {Math.round(share * 100)}% of what you planned, so it earns that share of the XP. It still counts as a full run for your week.</Txt>
+        {otherDay && (
+          <Card color={C.shieldTint} border="#B8E6FC" style={{ gap: S.sm }}>
+            <Txt v="small" color="#0369A1" style={{ fontFamily: F.bold }}>
+              “{otherDay.title}” is planned for {DAY_LONG[weekday(otherDay.date)]} {prettyDate(otherDay.date)}. A run only completes it on that day, so this one is saved on its own.
+            </Txt>
+            {date === today && canStillMove(otherDay, today) && (
+              <Button title="Move it to today" icon="swap-horizontal" size="md" variant="outline" onPress={() => setMoving(true)} style={{ alignSelf: 'flex-start' }} />
             )}
-          </View>
-        )}
-
-        {!chosen && (
-          <View style={{ gap: S.sm }}>
-            <Txt v="h3">What was it?</Txt>
-            <View style={{ flexDirection: 'row', gap: S.sm }}>
-              <Chip label="A run" selected={!race} onPress={() => setRace(false)} />
-              <Chip label="A race" selected={race} onPress={() => setRace(true)} />
-            </View>
-            {race && <Txt v="small" color={C.inkSoft}>Races tell RunnX the most about your fitness, so enter your real time and distance.</Txt>}
-          </View>
+          </Card>
         )}
 
         <View style={{ gap: S.sm }}>
-          <Txt v="h3">How did it feel?</Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-            {EFFORT.map((label, i) => <Chip key={label} label={label} color={C.xp} selected={effort === i + 1} onPress={() => setEffort(effort === i + 1 ? undefined : i + 1)} />)}
-          </View>
+          <WhichRun open={open} answer={answer} onChange={setPicked} askKind={canBuild} />
+          {chosen && share < 1 && (
+            <Txt v="small" color={C.inkSoft}>That’s about {Math.round(share * 100)}% of what you planned, so it earns that share of the XP. It still counts as a full run for your week.</Txt>
+          )}
+          {answer?.kind === 'race' && <Txt v="small" color={C.inkSoft}>Races tell RunnX the most about your fitness, so enter your real time and distance.</Txt>}
         </View>
+
+        <EffortChips value={effort} onChange={setEffort} />
 
         {more ? (
           <View style={{ gap: S.sm }}>
@@ -176,20 +166,8 @@ export default function LogRun() {
       <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, borderTopWidth: 2, borderTopColor: C.line }}>
         <Button title={problem ?? 'Save run'} disabled={!!problem} color={C.success} onPress={save} />
       </View>
+      <RescheduleSheet workout={moving && otherDay ? otherDay : null} onClose={() => setMoving(false)} />
     </SafeAreaView>
-  );
-}
-
-function Choice({ on, onPress, badge, title, text }: { on: boolean; onPress: () => void; badge?: React.ReactNode; title: string; text?: string }) {
-  return (
-    <Card onPress={onPress} color={on ? C.successTint : '#fff'} border={on ? '#86EFAC' : C.line} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md }}>
-      {badge}
-      <View style={{ flex: 1 }}>
-        <Txt v="h3">{title}</Txt>
-        {text && <Txt v="small" color={C.muted}>{text}</Txt>}
-      </View>
-      <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? C.success : C.lineDark} />
-    </Card>
   );
 }
 

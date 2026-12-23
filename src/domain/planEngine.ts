@@ -195,7 +195,7 @@ export function swapWorkout(plan: Plan, id: string, type: WorkoutType, sizing: S
 }
 
 export function moveWorkout(plan: Plan, id: string, date: string): Plan {
-  return { ...plan, workouts: sorted(plan.workouts.map((w) => (w.id === id ? { ...w, movedFrom: w.movedFrom ?? w.date, date, syncStatus: queued(w) } : w))) };
+  return { ...plan, workouts: sorted(plan.workouts.map((w) => (w.id === id ? { ...w, movedFrom: w.movedFrom ?? w.date, date, weekIndex: weekIndexOf(plan, date), syncStatus: queued(w) } : w))) };
 }
 
 /** Copies one week's runs onto another week, same weekdays. Replaces what was there. */

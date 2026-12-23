@@ -10,12 +10,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CATALOG, formatRange } from '@/domain/catalog';
 import { DAY_LONG, addDays, prettyDate, weekday } from '@/domain/dates';
+import { canStillMove } from '@/domain/habitEngine';
+import { clashFor } from '@/domain/hardDays';
 import type { WorkoutStep } from '@/domain/types';
 import { variantById } from '@/domain/workoutLibrary';
 import { isTweaked, judgeEdit, longestAllowed, ofPlanned, originalOf, rootId } from '@/domain/workoutTweaks';
 import { useDerived, useStore } from '@/state/store';
 import { CloseButton, Sheet } from '@/ui/chrome';
 import { WorkoutChart } from '@/ui/graphics';
+import { HardDayCard } from '@/ui/hardDay';
 import { Button, Card, Icon, Pill, Rise, SectionTitle, Txt } from '@/ui/kit';
 import { RescheduleSheet } from '@/ui/reschedule';
 import { C, F, R, S, shade } from '@/ui/theme';
@@ -48,6 +51,9 @@ export default function WorkoutDetail() {
   const original = originalOf(w, state.customWorkouts, d.sizing, state.goal);
   const run = state.runs.find((r) => r.id === w.finishedRunId);
   const upcoming = !run && w.date >= d.today;
+  const isToday = w.date === d.today;
+  const movable = canStillMove(w, d.today);
+  const clash = upcoming ? clashFor(w, state.runs, state.plan) : undefined;
   const raceDay = w.type === 'timetrial' && w.date === state.goal.race?.date;
   const canTweak = upcoming && !raceDay && w.type !== 'showup';
 
@@ -77,6 +83,11 @@ export default function WorkoutDetail() {
         </LinearGradient>
 
         <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: S.lg }}>
+          {clash && (
+            <Rise delay={60} style={{ marginTop: S.lg }}>
+              <HardDayCard clash={clash} onMove={() => setMoving(true)} />
+            </Rise>
+          )}
           {run ? (
             <Rise delay={80} style={{ marginTop: S.lg }}>
               <Card color={C.successTint} border="#BBF0CF" onPress={() => router.push(`/run/${run.id}`)}>
@@ -149,11 +160,14 @@ export default function WorkoutDetail() {
         </View>
       </ScrollView>
 
-      {upcoming && (
+      {(upcoming || movable) && (
         <SafeAreaView edges={['bottom']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#fff', borderTopWidth: 2, borderTopColor: C.line }}>
-          <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, flexDirection: 'row', gap: S.sm }}>
-            <Button title="Move" icon="swap-horizontal" variant="outline" color={C.xp} style={{ flex: 1 }} onPress={() => setMoving(true)} />
-            <Button title={w.date === d.today ? 'Start run' : 'Start early'} icon="play" color={m.color} style={{ flex: 2 }} onPress={() => router.push(`/record?id=${w.id}`)} />
+          <View style={{ width: '100%', maxWidth: 560, alignSelf: 'center', padding: S.lg, gap: S.sm }}>
+            {!isToday && <Txt v="small" center color={C.inkSoft}>{upcoming ? `You can start this on ${DAY_LONG[weekday(w.date)]}. Want it on another day? Move it.` : 'Missed it? Move it to a day you can run.'}</Txt>}
+            <View style={{ flexDirection: 'row', gap: S.sm }}>
+              <Button title={isToday ? 'Move' : 'Move to another day'} icon="swap-horizontal" variant="outline" color={C.xp} style={{ flex: 1 }} onPress={() => setMoving(true)} />
+              {isToday && <Button title="Start run" icon="play" color={m.color} style={{ flex: 2 }} onPress={() => router.push(`/record?id=${w.id}`)} />}
+            </View>
           </View>
         </SafeAreaView>
       )}

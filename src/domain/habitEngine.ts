@@ -4,10 +4,12 @@
  * never break a streak.
  */
 import { CATALOG } from './catalog';
-import { addDays } from './dates';
+import { addDays, mondayOf } from './dates';
 import type { FinishedRun, Goal, Plan, PlannedWorkout, TimeSlot, WeekResult, WeekStatus } from './types';
 
 export const RANGE_BONUS = 5;
+/** A run outside the plan earns this share of an easy run. */
+export const EXTRA_SHARE = 0.5;
 export const PROTECTOR_EVERY = 4;
 export const MAX_PROTECTORS = 2;
 
@@ -46,12 +48,14 @@ export interface XpBreakdown {
   completion: number;
   multiplier: number;
   capped: boolean;
+  /** Why it earned less: hard running two days in a row, or a run outside the plan. */
+  less?: 'hard-days' | 'extra';
   total: number;
 }
 
 /**
- * XP for a finished run. Stopping short of the plan earns a matching share. The weekly cap means extra or harder running than
- * planned earns nothing more.
+ * XP for a finished run. Stopping short of the plan earns a matching share, a run outside the plan earns less, and a hard run
+ * next to another hard day earns nothing. The weekly cap means extra or harder running than planned earns nothing more.
  */
 export function xpForRun(
   workout: PlannedWorkout | undefined,
@@ -59,23 +63,29 @@ export function xpForRun(
   streakWeeks: number,
   earnedThisWeek: number,
   weekCap: number,
+  less?: XpBreakdown['less'],
 ): XpBreakdown {
   const completion = completionOf(workout, run);
-  const base = Math.max(1, Math.round((workout ? baseXpFor(workout) : CATALOG.easy.baseXp) * completion));
+  if (less === 'hard-days') return { base: 0, rangeBonus: 0, completion, multiplier: 1, capped: false, less, total: 0 };
+  const full = workout ? baseXpFor(workout) : CATALOG.easy.baseXp * (less === 'extra' ? EXTRA_SHARE : 1);
+  const base = Math.max(1, Math.round(full * completion));
   const rangeBonus = workout && inRange(workout, run) ? RANGE_BONUS : 0;
   const multiplier = streakMultiplier(streakWeeks);
   const raw = Math.round((base + rangeBonus) * multiplier);
   const room = Math.max(0, Math.round(weekCap * multiplier) - earnedThisWeek);
   const total = Math.min(raw, room);
-  return { base, rangeBonus, completion, multiplier, capped: total < raw, total };
+  return { base, rangeBonus, completion, multiplier, capped: total < raw, less, total };
 }
+
+/** Planned runs without the race or time trial itself. A week without any has no plan to stray from. */
+export const trainingRuns = (planned: PlannedWorkout[]) => planned.filter((w) => w.type !== 'timetrial');
 
 /**
  * The most a week can earn: what its planned runs are worth. With no planned
  * runs (absolute beginners) it's the weekly run count at easy-run value.
  */
 export function weekCap(planned: PlannedWorkout[], targetRuns: number): number {
-  const sum = planned.filter((w) => w.type !== 'timetrial').reduce((s, w) => s + maxXpFor(w), 0);
+  const sum = trainingRuns(planned).reduce((s, w) => s + maxXpFor(w), 0);
   return sum || targetRuns * (CATALOG.easy.baseXp + RANGE_BONUS);
 }
 
@@ -146,13 +156,8 @@ export function timeFor(habit: Goal['habit'], day: number): TimeSlot {
   return habit.times?.[day] ?? habit.time;
 }
 
-/**
- * Matches a finished run to its planned session. Runs started from a planned
- * workout match directly; free runs match by date, then by nearest open
- * session in the same week.
- */
-export function matchRun(plan: Plan, run: Pick<FinishedRun, 'date' | 'plannedWorkoutId'>, taken: Set<string>): PlannedWorkout | undefined {
-  if (run.plannedWorkoutId) return plan.workouts.find((w) => w.id === run.plannedWorkoutId);
-  const open = plan.workouts.filter((w) => !taken.has(w.id) && !w.finishedRunId);
-  return open.find((w) => w.date === run.date) ?? open.find((w) => Math.abs(new Date(w.date).getTime() - new Date(run.date).getTime()) <= 3 * 86400000);
-}
+/** The workouts a run on this date can complete. A run only ever counts for a workout planned on its own day. */
+export const openWorkoutsOn = (plan: Plan | null, date: string): PlannedWorkout[] => plan?.workouts.filter((w) => w.date === date && !w.finishedRunId) ?? [];
+
+/** Not done yet, and its week still has a day to move it to. */
+export const canStillMove = (w: PlannedWorkout, today: string) => !w.finishedRunId && addDays(mondayOf(w.date), 6) >= today;

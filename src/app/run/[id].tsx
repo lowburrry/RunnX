@@ -56,7 +56,7 @@ export default function RunDetail() {
   }
   if (route === undefined) return <Screen>{null}</Screen>;
 
-  const title = planned?.title ?? (run.isRace ? 'Race' : 'Run');
+  const title = planned?.title ?? (run.isRace ? 'Race' : run.kind ? CATALOG[run.kind].label : 'Run');
   const color = planned ? CATALOG[planned.type].color : C.brand;
   const moving = movingSec(run);
   const stood = run.durationMin * 60 - moving;

@@ -87,6 +87,8 @@ export interface FinishedRun {
   /** 1 (very easy) to 5 (all out), asked after the run. */
   effort?: number;
   plannedWorkoutId?: string;
+  /** What kind of run it was. Missing on older runs and when the runner wasn't sure. */
+  kind?: WorkoutType;
   xp: number;
   demo?: boolean;
   /** ISO date-time the run started. Runs logged by hand may not have one. */

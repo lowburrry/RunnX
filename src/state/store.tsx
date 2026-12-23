@@ -7,9 +7,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { AppState, Platform } from 'react-native';
 
 import { addDays, mondayOf, todayISO, weekday } from '@/domain/dates';
-import { computeStreak, levelFor, matchRun, weekResults, xpForRun, type XpBreakdown } from '@/domain/habitEngine';
+import { computeStreak, levelFor, openWorkoutsOn, trainingRuns, weekResults, xpForRun, type XpBreakdown } from '@/domain/habitEngine';
 import { addWorkout, copyWeek, createBlock, defaultRange, extendPlan, moveWorkout, reframe, removeWorkout, resizeWorkout, swapWorkout, type VariantPick } from '@/domain/planEngine';
 import { compassStage } from '@/domain/compass';
+import { hardRunBeside, isHardRun, upcomingClash } from '@/domain/hardDays';
 import { placeRunner, profileFromPlacement, toSample, updateProfile, type AbilityProfile, type RunSample } from '@/domain/abilityEngine';
 import { withQuests } from '@/domain/quests';
 import { clearMockSync } from '@/domain/syncEngine';
@@ -101,7 +102,10 @@ type Action =
       type: 'finishRun';
       /** Made by the caller when it stores something next to the run, such as its route. */
       id?: string;
+      /** The planned workout it completes. Ignored unless that is planned on the run's own day. */
       workoutId?: string;
+      /** What it was, for a run outside the plan. */
+      kind?: WorkoutType;
       distanceKm: number;
       durationMin: number;
       source: RunSource;
@@ -210,6 +214,9 @@ const sizingOf = (s: State): Runner => ({
 });
 
 const onPath = (r: Runner) => r.onBeginnerPath ?? r.mode === 'beginner';
+/** Absolute beginners don't build a plan until they unlock it: a weekly run count is enough. */
+const buildsWeeks = (r: Runner, stage: number) => !onPath(r) || stage >= 1;
+const stageOf = (s: State, keptWeeks: number, today: string) => compassStage({ runner: s.runner, level: levelFor(s.runner.xp).level, keptWeeks, runs: s.runs, plan: s.plan, today });
 const finishQuest = (quests: Quest[], id: string) => quests.map((q) => (q.id === id ? { ...q, progress: q.goal } : q));
 
 /**
@@ -315,12 +322,10 @@ function reducer(state: State, action: Action): State {
       if (!state.plan) return state;
       const plan = state.plan;
       const results = weekResults(plan, state.runs, today, frozenWeeks(state, today));
-      const { streak } = computeStreak(results.filter((r) => r.week.startDate <= today && addDays(r.week.startDate, 6) < today));
+      const { streak, keptTotal } = computeStreak(results.filter((r) => r.week.startDate <= today && addDays(r.week.startDate, 6) < today));
       const date = action.date && action.date <= today ? action.date : today;
       const current = results.find((r) => r.week.startDate <= date && addDays(r.week.startDate, 6) >= date);
-      const taken = new Set(state.runs.map((r) => r.plannedWorkoutId).filter(Boolean) as string[]);
-      const workout = matchRun(plan, { date, plannedWorkoutId: action.workoutId }, taken);
-      const xp = xpForRun(action.showUp ? { ...(workout ?? plan.workouts[0]), type: 'showup', xpMultiplier: undefined } : workout, action, streak, current?.xp ?? 0, current?.xpCap ?? 45);
+      const workout = openWorkoutsOn(plan, date).find((w) => w.id === action.workoutId);
       const run: FinishedRun = {
         ...action.details,
         id: action.id ?? `run-${Date.now()}`,
@@ -330,8 +335,16 @@ function reducer(state: State, action: Action): State {
         durationMin: action.durationMin,
         avgPaceSecPerKm: action.distanceKm ? Math.round((action.durationMin * 60) / action.distanceKm) : 0,
         plannedWorkoutId: workout?.id,
-        xp: xp.total,
+        kind: action.showUp ? 'showup' : workout?.type ?? action.kind,
+        xp: 0,
       };
+      // The race itself always counts, and beginners on a weekly run count only have to turn up.
+      const hardDays =
+        workout?.type !== 'timetrial' && isHardRun(run, plan) && !!hardRunBeside(date, state.runs, plan) &&
+        buildsWeeks(state.runner, stageOf(state, keptTotal + (current?.status === 'kept' ? 1 : 0), today).stage);
+      const extra = !workout && trainingRuns(plan.workouts.filter((w) => w.weekIndex === current?.week.index)).length > 0;
+      const xp = xpForRun(workout && action.showUp ? { ...workout, type: 'showup', xpMultiplier: undefined } : workout, action, streak, current?.xp ?? 0, current?.xpCap ?? 45, hardDays ? 'hard-days' : extra ? 'extra' : undefined);
+      run.xp = xp.total;
       const levelBefore = levelFor(state.runner.xp).level;
       const newXp = state.runner.xp + xp.total;
       const weekDone = (current?.done ?? 0) + 1;
@@ -367,7 +380,7 @@ function reducer(state: State, action: Action): State {
       };
     }
     case 'move':
-      if (!state.plan) return state;
+      if (!state.plan || action.date < today || state.plan.workouts.some((w) => w.id === action.id && w.finishedRunId)) return state;
       return {
         ...state,
         plan: moveWorkout(state.plan, action.id, action.date),
@@ -686,13 +699,12 @@ export function useDerived() {
     const keptTotal = streakInfo.keptTotal + (current?.status === 'kept' ? 1 : 0);
     const level = levelFor(state.runner.xp);
     const beginnerPath = onPath(state.runner);
-    const compass = compassStage({ runner: state.runner, level: level.level, keptWeeks: keptTotal, runs: state.runs, plan: state.plan, today });
+    const compass = stageOf(state, keptTotal, today);
     const { stage } = compass;
     const todayWorkouts = plan?.workouts.filter((w) => w.date === today) ?? [];
     const nextWorkout = plan?.workouts.find((w) => w.date > today && !w.finishedRunId);
     const protectors = streakInfo.protectorsLeft;
-    // Absolute beginners don't build a plan until they unlock it: a weekly run count is enough.
-    const canBuild = !beginnerPath || stage >= 1;
+    const canBuild = buildsWeeks(state.runner, stage);
     const lastProtected = streakInfo.results.filter((r) => r.status === 'protected').at(-1)?.week.startDate;
     // Run sizes follow the recalibrated weekly distance once there's history.
     const sizing = sizingOf(state);
@@ -714,6 +726,8 @@ export function useDerived() {
       protectors,
       todayWorkouts,
       nextWorkout,
+      /** A hard workout planned right after a hard run, today or tomorrow. */
+      hardClash: upcomingClash(state.runs, plan, today),
     };
   }, [state]);
 }

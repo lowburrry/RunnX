@@ -69,7 +69,7 @@ export function toSample(run: FinishedRun, workoutType?: WorkoutType): RunSample
     cadence: run.cadence,
     effort: run.effort,
     isRace: run.isRace,
-    workoutType,
+    workoutType: workoutType ?? run.kind,
     steps: run.steps,
     splits: run.splits,
     netDownhillM: run.elevationLossM === undefined || run.elevationGainM === undefined ? undefined : run.elevationLossM - run.elevationGainM,

@@ -5,7 +5,8 @@ import { Pressable, View } from 'react-native';
 import { CATALOG } from '@/domain/catalog';
 import { DAY_SHORT, addDays, mondayOf } from '@/domain/dates';
 import { judgeChange, type Verdict } from '@/domain/guardrails';
-import { moveWorkout } from '@/domain/planEngine';
+import { hardRunInTheWay } from '@/domain/hardDays';
+import { moveWorkout, weekIndexOf } from '@/domain/planEngine';
 import type { PlannedWorkout } from '@/domain/types';
 import { useDerived, useStore } from '@/state/store';
 
@@ -22,7 +23,8 @@ export const VERDICT: Record<Verdict, { icon: string; color: string; bg: string 
 export const VERDICT_RANK: Record<Verdict, number> = { good: 0, ok: 1, warn: 2, blocked: 3 };
 
 /**
- * Move a run: tap another day this week and it moves. Days that would break
+ * Move a run: tap another day this week and it moves. When this week has no
+ * day left for it, next week's days are offered. Days that would break
  * an absolute code are locked and say why when tapped.
  */
 export function RescheduleSheet({ workout, onClose }: { workout: PlannedWorkout | null; onClose: () => void }) {
@@ -41,16 +43,21 @@ export function RescheduleSheet({ workout, onClose }: { workout: PlannedWorkout 
   }
 
   const monday = mondayOf(workout.date);
-  const days = DAY_SHORT.map((label, d) => {
-    const date = addDays(monday, d);
+  const daysFrom = (start: string) => DAY_SHORT.map((label, d) => {
+    const date = addDays(start, d);
     const current = date === workout.date;
     const past = date < today;
-    const judged = current || past ? null : judgeChange(checkInput, moveWorkout(plan, workout.id, date), workout.weekIndex);
-    return { label, date, current, past, verdict: judged?.verdict, reason: judged?.reason ?? '' };
+    if (current || past) return { label, date, current, past, reason: '' };
+    const tooSoon = hardRunInTheWay(workout, date, state.runs, plan);
+    const { verdict, reason }: { verdict: Verdict; reason: string } = tooSoon ? { verdict: 'blocked', reason: tooSoon } : judgeChange(checkInput, moveWorkout(plan, workout.id, date), weekIndexOf(plan, date));
+    return { label, date, current, past, verdict, reason };
   });
+  const thisWeek = daysFrom(monday);
+  const full = thisWeek.every((d) => d.current || d.past || d.verdict === 'blocked');
+  const weeks = full && plan.weeks[weekIndexOf(plan, monday) + 1] ? [thisWeek, daysFrom(addDays(monday, 7))] : [thisWeek];
 
   const close = () => { setNote(null); onClose(); };
-  const pick = (d: (typeof days)[number]) => {
+  const pick = (d: (typeof thisWeek)[number]) => {
     if (d.current || d.past) return;
     if (d.verdict === 'blocked') {
       tap('error');
@@ -67,40 +74,45 @@ export function RescheduleSheet({ workout, onClose }: { workout: PlannedWorkout 
       <Txt v="small" color={C.inkSoft} style={{ marginTop: -S.sm, marginBottom: S.lg }}>
         Pick a new day. Moving a run ahead of time never breaks your streak.
       </Txt>
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {days.map((d) => {
-          const blocked = d.verdict === 'blocked';
-          const off = d.past || d.current;
-          return (
-            <Pressable
-              key={d.date}
-              style={{ flex: 1 }}
-              disabled={off}
-              onPress={() => pick(d)}
-              accessibilityRole="button"
-              accessibilityLabel={`${d.label} ${Number(d.date.slice(8))}: ${d.current ? 'current day' : d.past ? 'past' : blocked ? 'not possible' : 'move here'}`}
-              accessibilityState={{ disabled: off, selected: d.current }}
-            >
-              {({ pressed }) => (
-                <View
-                  style={{
-                    alignItems: 'center',
-                    paddingVertical: 10,
-                    borderRadius: R.md,
-                    borderWidth: 2,
-                    borderColor: d.current ? CATALOG[workout.type].color : pressed ? C.brand : C.line,
-                    backgroundColor: d.current ? CATALOG[workout.type].tint : blocked ? '#FFF8F8' : pressed ? C.brandTint : '#fff',
-                    opacity: d.past ? 0.35 : blocked ? 0.6 : 1,
-                    gap: 2,
-                  }}>
-                  <Txt v="tiny" color={C.muted}>{d.label}</Txt>
-                  <Txt v="h3" color={d.current ? CATALOG[workout.type].color : C.ink}>{Number(d.date.slice(8))}</Txt>
-                  <Icon name={d.current ? 'radio-button-on' : blocked ? 'lock-closed' : d.verdict === 'warn' ? 'information-circle' : 'ellipse-outline'} size={12} color={d.current ? CATALOG[workout.type].color : blocked ? C.danger : d.verdict === 'warn' ? C.warn : C.lineDark} />
-                </View>
-              )}
-            </Pressable>
-          );
-        })}
+      {weeks.length > 1 && <Txt v="small" color={C.inkSoft} style={{ marginBottom: S.sm }}>There’s no free day left this week, so here is next week too.</Txt>}
+      <View style={{ gap: 6 }}>
+        {weeks.map((days) => (
+          <View key={days[0].date} style={{ flexDirection: 'row', gap: 6 }}>
+            {days.map((d) => {
+              const blocked = d.verdict === 'blocked';
+              const off = d.past || d.current;
+              return (
+                <Pressable
+                  key={d.date}
+                  style={{ flex: 1 }}
+                  disabled={off}
+                  onPress={() => pick(d)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${d.label} ${Number(d.date.slice(8))}: ${d.current ? 'current day' : d.past ? 'past' : blocked ? 'not possible' : 'move here'}`}
+                  accessibilityState={{ disabled: off, selected: d.current }}
+                >
+                  {({ pressed }) => (
+                    <View
+                      style={{
+                        alignItems: 'center',
+                        paddingVertical: 10,
+                        borderRadius: R.md,
+                        borderWidth: 2,
+                        borderColor: d.current ? CATALOG[workout.type].color : pressed ? C.brand : C.line,
+                        backgroundColor: d.current ? CATALOG[workout.type].tint : blocked ? '#FFF8F8' : pressed ? C.brandTint : '#fff',
+                        opacity: d.past ? 0.35 : blocked ? 0.6 : 1,
+                        gap: 2,
+                      }}>
+                      <Txt v="tiny" color={C.muted}>{d.label}</Txt>
+                      <Txt v="h3" color={d.current ? CATALOG[workout.type].color : C.ink}>{Number(d.date.slice(8))}</Txt>
+                      <Icon name={d.current ? 'radio-button-on' : blocked ? 'lock-closed' : d.verdict === 'warn' ? 'information-circle' : 'ellipse-outline'} size={12} color={d.current ? CATALOG[workout.type].color : blocked ? C.danger : d.verdict === 'warn' ? C.warn : C.lineDark} />
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
       </View>
       {note && (
         <View style={{ flexDirection: 'row', gap: S.sm, marginTop: S.md, backgroundColor: '#FEECEC', borderRadius: R.md, padding: S.md }}>

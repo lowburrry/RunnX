@@ -18,6 +18,7 @@ import { ProtectorCelebration } from '@/ui/celebrations';
 import { ChallengeCard } from '@/ui/challengeCard';
 import { Screen, Sheet, StatusBar } from '@/ui/chrome';
 import { Flame, TypeBadge, WorkoutChart } from '@/ui/graphics';
+import { HardDayCard } from '@/ui/hardDay';
 import { Button, Card, Icon, Pill, Rise, SectionTitle, Txt, tap } from '@/ui/kit';
 import { LiveRunBanner } from '@/ui/liveRunBanner';
 import { QuestCard, useCollect, useInstallQuest, useQuestCatchUp, useQuests } from '@/ui/quests';
@@ -34,6 +35,8 @@ export default function Today() {
   const d = useDerived();
   const [moving, setMoving] = useState<PlannedWorkout | null>(null);
   const [checkIn, setCheckIn] = useState(false);
+  /** A hard workout the runner chose to keep, straight after a hard day. */
+  const [kept, setKept] = useState<string>();
   const { collect, celebration } = useCollect();
   const { ids: skipped } = useQuestSkips();
   useInstallQuest();
@@ -88,6 +91,12 @@ export default function Today() {
         <Rise delay={80} style={{ marginTop: S.lg }}>
           <WeekCard workouts={thisWeek} />
         </Rise>
+
+        {d.hardClash && d.hardClash.workout.id !== kept && (
+          <Rise delay={120} style={{ marginTop: S.lg }}>
+            <HardDayCard clash={d.hardClash} onMove={() => setMoving(d.hardClash!.workout)} onKeep={() => setKept(d.hardClash!.workout.id)} />
+          </Rise>
+        )}
 
         <Rise delay={160} style={{ marginTop: S.lg }}>
           {todayRun ? (
@@ -328,7 +337,7 @@ function DoneCard({ run, workout }: { run: FinishedRun; workout?: PlannedWorkout
         </View>
         <View style={{ flex: 1 }}>
           <Txt v="label" color={C.successDark}>Done today</Txt>
-          <Txt v="h2">{workout?.title ?? 'Nice run!'}</Txt>
+          <Txt v="h2">{workout?.title ?? (run.isRace ? 'Race' : run.kind ? CATALOG[run.kind].label : 'Nice run!')}</Txt>
           <Txt v="small" color={C.inkSoft}>{runLine(run)}</Txt>
         </View>
       </View>
