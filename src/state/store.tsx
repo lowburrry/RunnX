@@ -345,7 +345,7 @@ function reducer(state: State, action: Action): State {
         workout?.type !== 'timetrial' && isHardRun(run, plan) && !!hardRunBeside(date, state.runs, plan) &&
         buildsWeeks(state.runner, stageOf(state, keptTotal + (current?.status === 'kept' ? 1 : 0), today).stage);
       const extra = !workout && trainingRuns(plan.workouts.filter((w) => w.weekIndex === current?.week.index)).length > 0;
-      const xp = xpForRun(workout && action.showUp ? { ...workout, type: 'showup', xpMultiplier: undefined } : workout, action, streak, current?.xp ?? 0, current?.xpCap ?? 45, hardDays ? 'hard-days' : extra ? 'extra' : undefined);
+      const xp = xpForRun(workout && action.showUp ? { ...workout, type: 'showup', xpMultiplier: undefined } : workout, action, streak, current, hardDays ? 'hard-days' : extra ? 'extra' : undefined);
       run.xp = xp.total;
       const levelBefore = levelFor(state.runner.xp).level;
       const newXp = state.runner.xp + xp.total;

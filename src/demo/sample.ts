@@ -186,7 +186,7 @@ export function buildSample(today: string): Sample {
     const results = weekResults(plan, runs, date);
     const { streak } = computeStreak(results.filter((r) => addDays(r.week.startDate, 6) < date));
     const current = results.find((r) => r.week.index === week)!;
-    const earned = xpForRun(workout, { distanceKm, durationMin }, streak, current.xp, current.xpCap, workout ? undefined : 'extra');
+    const earned = xpForRun(workout, { distanceKm, durationMin }, streak, current, workout ? undefined : 'extra');
     const byHand = more.source === 'manual';
     const began = fromISO(date);
     began.setHours(weekday(date) >= 5 ? 7 : 18, 20 + Math.round(noise(seed) * 18));

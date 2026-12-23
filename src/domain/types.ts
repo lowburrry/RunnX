@@ -235,5 +235,9 @@ export interface WeekResult {
   status: WeekStatus;
   distanceKm: number;
   xp: number;
+  /** The most the week can earn, its planned race included. */
   xpCap: number;
+  /** The planned race's part of xp and xpCap. It never shares room with the other runs. */
+  raceXp: number;
+  raceCap: number;
 }

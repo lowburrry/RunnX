@@ -22,8 +22,8 @@ export function HardDayCard({ clash, onMove, onKeep }: { clash: HardClash; onMov
         You ran hard {isToday ? 'yesterday' : 'today'}, and “{workout.title}” is planned for {isToday ? 'today' : 'tomorrow'}. Your legs need a day or two to repair. Going hard again before that raises your risk of injury and won’t make you fitter.
       </Txt>
       <View style={{ flexDirection: 'row', gap: S.sm }}>
-        <Button title="Move it" icon="swap-horizontal" size="md" onPress={onMove} style={{ flex: 1 }} />
-        <Button title="Make it easy" icon="leaf" size="md" variant="outline" color={C.successDark} onPress={() => dispatch({ type: 'swap', id: workout.id, to: 'easy' })} style={{ flex: 1 }} />
+        <Button title="Move it" size="md" onPress={onMove} style={{ flex: 1 }} />
+        <Button title="Make it easy" size="md" variant="outline" color={C.successDark} onPress={() => dispatch({ type: 'swap', id: workout.id, to: 'easy' })} style={{ flex: 1 }} />
       </View>
       {onKeep && (
         <View>

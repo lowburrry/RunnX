@@ -47,10 +47,11 @@ Full spec: [RunnX product spec](https://claude.ai/artifact/Tjuy4tSRLhgZn8vNBSURq
 3. **Levels are a flex**, based on XP. XP has a weekly cap, so running more than planned earns nothing extra. Stopping short of the planned run earns a matching share.
 4. **A planned workout is completed on its own day.** Logging later is fine if the run happened on that day. Any other day, the workout can be moved. With two workouts on a day, the runner chooses.
 5. **A run outside the plan is its own run.** It shows on its own day, counts for the week and never ticks off a planned workout. It earns half an easy run's base XP, within the weekly cap. In a week with nothing planned, runs earn as usual.
-6. **Hard days need an easy day between them.** After any hard run, planned or not, RunnX strongly discourages a hard workout the next day: at completion, on Today and before starting. The runner can move it, make it easy or do it anyway. The second hard day is saved and counts, but earns no XP, whichever order the two are logged in. A planned race or time trial keeps its XP, and beginners on a weekly run count are exempt.
-7. Runs outside the plan are asked what kind they were. Hard means hills, tempo, threshold, intervals, VO2max, race pace or a race. When the runner isn't sure, a rating of Hard or All out counts as hard.
-8. **No currency for now.**
-9. **The companion (mascot) is parked for later.**
+6. A planned race or time trial run on its day earns its own XP on top of the weekly cap, and adds no room for other runs.
+7. **Hard days need an easy day between them.** After any hard run, planned or not, RunnX strongly discourages a hard workout the next day: at completion, on Today and before starting. The runner can move it, make it easy or do it anyway. The second hard day is saved and counts, but earns no XP, whichever order the two are logged in. A planned race or time trial keeps its XP, and beginners on a weekly run count are exempt.
+8. Runs outside the plan are asked what kind they were. Hard means hills, tempo, threshold, intervals, VO2max, race pace or a race. When the runner isn't sure, a rating of Hard or All out counts as hard.
+9. **No currency for now.**
+10. **The companion (mascot) is parked for later.**
 
 ## Watches and logging
 

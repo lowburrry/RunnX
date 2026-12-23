@@ -55,14 +55,14 @@ export interface XpBreakdown {
 
 /**
  * XP for a finished run. Stopping short of the plan earns a matching share, a run outside the plan earns less, and a hard run
- * next to another hard day earns nothing. The weekly cap means extra or harder running than planned earns nothing more.
+ * next to another hard day earns nothing. The weekly cap means extra or harder running than planned earns nothing more. A
+ * planned race has room of its own.
  */
 export function xpForRun(
   workout: PlannedWorkout | undefined,
   run: Pick<FinishedRun, 'distanceKm' | 'durationMin'>,
   streakWeeks: number,
-  earnedThisWeek: number,
-  weekCap: number,
+  week: Pick<WeekResult, 'xp' | 'xpCap' | 'raceXp' | 'raceCap'> | undefined,
   less?: XpBreakdown['less'],
 ): XpBreakdown {
   const completion = completionOf(workout, run);
@@ -72,7 +72,9 @@ export function xpForRun(
   const rangeBonus = workout && inRange(workout, run) ? RANGE_BONUS : 0;
   const multiplier = streakMultiplier(streakWeeks);
   const raw = Math.round((base + rangeBonus) * multiplier);
-  const room = Math.max(0, Math.round(weekCap * multiplier) - earnedThisWeek);
+  const { xp, xpCap, raceXp, raceCap } = week ?? { xp: 0, xpCap: weekCap([], 3), raceXp: 0, raceCap: 0 };
+  const [cap, earned] = workout?.type === 'timetrial' ? [raceCap, raceXp] : [xpCap - raceCap, xp - raceXp];
+  const room = Math.max(0, Math.round(cap * multiplier) - earned);
   const total = Math.min(raw, room);
   return { base, rangeBonus, completion, multiplier, capped: total < raw, less, total };
 }
@@ -81,7 +83,7 @@ export function xpForRun(
 export const trainingRuns = (planned: PlannedWorkout[]) => planned.filter((w) => w.type !== 'timetrial');
 
 /**
- * The most a week can earn: what its planned runs are worth. With no planned
+ * The most a week's training can earn: what its planned runs are worth. With no planned
  * runs (absolute beginners) it's the weekly run count at easy-run value.
  */
 export function weekCap(planned: PlannedWorkout[], targetRuns: number): number {
@@ -108,6 +110,8 @@ export function weekResults(plan: Plan, runs: FinishedRun[], today: string, paus
     const ws = plan.workouts.filter((w) => w.weekIndex === week.index);
     const wr = runs.filter((r) => r.date >= week.startDate && r.date <= end);
     const done = wr.length;
+    const races = ws.filter((w) => w.type === 'timetrial');
+    const raceCap = races.reduce((s, w) => s + maxXpFor(w), 0);
     let status: WeekStatus;
     if (pausedWeeks.includes(week.index) && done < week.targetRuns) status = 'paused';
     else if (week.startDate > today) status = 'upcoming';
@@ -121,7 +125,9 @@ export function weekResults(plan: Plan, runs: FinishedRun[], today: string, paus
       status,
       distanceKm: Math.round(wr.reduce((s, r) => s + r.distanceKm, 0) * 10) / 10,
       xp: wr.reduce((s, r) => s + r.xp, 0),
-      xpCap: weekCap(ws, week.targetRuns),
+      xpCap: weekCap(ws, week.targetRuns) + raceCap,
+      raceXp: wr.reduce((s, r) => s + (races.some((w) => w.id === r.plannedWorkoutId) ? r.xp : 0), 0),
+      raceCap,
     };
   });
 }
