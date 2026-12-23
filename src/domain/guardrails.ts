@@ -105,7 +105,7 @@ export function minutesOf(w: Pick<PlannedWorkout, 'range'>, perKm: number): numb
 const maxMinutesOf = (w: Pick<PlannedWorkout, 'range'>, perKm: number) => (w.range.unit === 'min' ? w.range.max : w.range.max * perKm);
 const volume = (ws: PlannedWorkout[], perKm: number) => ws.filter(notRace).reduce((s, w) => s + minutesOf(w, perKm), 0);
 /** Minutes spent at hard effort (intensity 3 and up) inside a workout's steps. */
-function hardMinutes(w: PlannedWorkout): number {
+export function hardMinutes(w: Pick<PlannedWorkout, 'steps'>): number {
   return expandSteps(w.steps)
     .filter((s) => s.intensity >= 3)
     .reduce((t, s) => t + stepSeconds(s, s.intensity >= 4 ? 300 : 330) / 60, 0);
@@ -337,7 +337,7 @@ export const RULES: Rule[] = [
   {
     id: 'B2', area: 'B', tier: 'absolute', evidence: 'Limited',
     title: 'Weekly distance stays within about 30% of what you usually run',
-    why: 'Legs need weeks to get used to more distance. How big a jump is too big isn’t settled: new runners who added over 30% got hurt a little more often, but that could be chance, and the largest study found no link with week-to-week change. So this is a wide safety line, not a target. Very small weeks get 3 km of room instead.',
+    why: 'Legs need weeks to get used to more distance. How big a jump is too big isn’t settled. Two small studies saw more injuries after jumps of 20 to 60%, one of them possibly by chance, and the largest study found no link with week-to-week change. So this is a wide safety line, not a target. Very small weeks get 3 km of room instead.',
     source: 'Nielsen 2014; Damsted 2019; Frandsen 2025',
     check: ({ workouts, mileage: m, perKm }) => {
       if (!m?.usual || !m.limit || m.kind === 'taper' || m.total <= m.limit + SLACK_KM) return [];

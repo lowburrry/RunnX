@@ -23,6 +23,7 @@ import { Button, Card, Icon, Pill, Rise, Txt, tap } from './kit';
 import { ChoiceRow, VERDICT_RANK } from './reschedule';
 import { RuleSheet, TIER_STYLE } from './ruleInfo';
 import { C, F, R, S } from './theme';
+import { WeekAfter, WeekDistance } from './weekDistance';
 import { VerdictNote, WorkoutEditor, timeText } from './workoutEditor';
 
 export const SLOTS: { id: TimeSlot; label: string; at: string; icon: string }[] = [
@@ -144,7 +145,8 @@ export function WeekBuilder(p: WeekBuilderProps) {
   const anyDay = !p.preferredDays?.length;
 
   return (
-    <View>
+    <View style={{ gap: S.lg }}>
+      <WeekDistance input={p.input} weekIndex={p.weekIndex} over={weekOver} />
       <View style={{ gap: S.sm }}>
         {DAY_SHORT.map((day, i) => {
           const date = addDays(week.startDate, i);
@@ -268,7 +270,7 @@ export function Guardrails({ findings, empty, onFix }: { findings: Finding[]; em
   const [open, setOpen] = useState<string | null>(null);
   if (empty) {
     return (
-      <Card color={C.xpTint} border="#D6D0FF" style={{ marginTop: S.lg, flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
+      <Card color={C.xpTint} border="#D6D0FF" style={{ flexDirection: 'row', gap: S.md, alignItems: 'center' }}>
         <Icon name="construct" size={24} color={C.xp} />
         <Txt v="small" color={C.xp} style={{ flex: 1, fontFamily: F.bold }}>Tap a day to add a run. RunnX checks each choice as you go and tells you why.</Txt>
       </Card>
@@ -276,7 +278,7 @@ export function Guardrails({ findings, empty, onFix }: { findings: Finding[]; em
   }
   const st = STATUS[weekStatus(findings)];
   return (
-    <View style={{ marginTop: S.lg, gap: S.sm }}>
+    <View style={{ gap: S.sm }}>
       <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center', backgroundColor: st.bg, borderColor: st.border, borderWidth: 2, borderRadius: R.md, padding: S.md }}>
         <Icon name={st.icon} size={24} color={st.color} />
         <Txt v="small" color={st.color} style={{ flex: 1, fontFamily: F.bold }}>{findings.length === 0 ? 'A well-balanced week. Nicely built.' : st.text}</Txt>
@@ -302,7 +304,7 @@ export function Guardrails({ findings, empty, onFix }: { findings: Finding[]; em
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: pressed ? s.border : '#fff', borderWidth: 2, borderColor: s.border }}>
                           <Icon name={FIX_LABEL[fx].icon} size={14} color={s.color} />
                           <Txt v="tiny" color={s.color} style={{ fontFamily: F.black }}>
-                            {fx === 'shorten' && f.maxMinutes ? `Shorten to ${f.maxMinutes} min` : FIX_LABEL[fx].title}
+                            {fx === 'shorten' && f.maxText ? `Shorten to ${f.maxText}` : FIX_LABEL[fx].title}
                           </Txt>
                         </View>
                       )}
@@ -435,6 +437,7 @@ function AddSheet(p: WeekBuilderProps & { date: string | null; onClose: () => vo
         )}
       </ScrollView>
 
+      <WeekAfter input={p.input} weekIndex={p.weekIndex} run={session} />
       {!!judged.reason && <VerdictNote judged={judged} />}
       <View style={{ marginTop: S.md, flexDirection: 'row', gap: S.sm }}>
         <Button title="Tweak" icon="options" variant="outline" color={C.xp} style={{ flex: 1 }} onPress={() => setEditing(true)} />

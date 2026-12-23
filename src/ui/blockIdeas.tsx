@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
-import { CATALOG, formatRange } from '@/domain/catalog';
+import { CATALOG, buildSteps, formatRange } from '@/domain/catalog';
 import { DAY_LONG, DAY_SHORT, addDays, prettyDate, weekday } from '@/domain/dates';
 import { PHASES, blockOf, ideasFor, isAdded, placeIdea, runsAWeek, typicalWeeks, weekAims, type Block, type DayOption, type Idea } from '@/domain/blockEngine';
 import { longestBefore } from '@/domain/guardrails';
@@ -18,6 +18,7 @@ import { TypeBadge } from './graphics';
 import { Button, Card, Icon, Txt, tap } from './kit';
 import { VERDICT } from './reschedule';
 import { C, F, R, S } from './theme';
+import { WeekAfter } from './weekDistance';
 
 /** Workout stage from which faster sessions are suggested. */
 export const FASTER_STAGE = CATALOG.tempo.unlockStage;
@@ -177,6 +178,7 @@ function AddIdeaSheet({ idea, weekIndex, onClose, onEasyFirst }: { idea: Idea | 
         <Icon name={v?.icon ?? 'calendar'} size={18} color={v?.color ?? C.muted} />
         <Txt v="small" color={C.ink} style={{ flex: 1, fontFamily: F.bold }}>{note}</Txt>
       </View>
+      {day && <WeekAfter input={checkInput} weekIndex={weekIndex} run={{ range: day.range, steps: day.variant?.steps ?? buildSteps(idea.type, day.range) }} />}
       <View style={{ marginTop: S.lg, gap: S.sm }}>
         {blocked && day?.ruleId === 'A1' && onEasyFirst && <Button title="Add an easy run first" icon="leaf" color={C.success} onPress={onEasyFirst} />}
         {!(blocked && day?.ruleId === 'A1' && onEasyFirst) && (

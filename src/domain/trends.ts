@@ -2,28 +2,56 @@
  * What a runner can do now and how it is changing, read from their real runs.
  * Every number here comes from a run or is left out. Pure functions.
  */
-import { estimateVdot, isSimulated, isTimedEffort, oddRuns, ownEasyPace, predictRaceTime, steadyVdot, timedPart, timedVdot, toSample, type PaceRange, type RunSample } from './abilityEngine';
+import { estimateVdot, heartRateReserve, isSimulated, isTimedEffort, knownMaxHr, oddRuns, ownEasyPace, predictRaceTime, runLoad, steadyVdot, timedPart, timedVdot, toSample, type PaceRange, type RunSample } from './abilityEngine';
 import { addDays, daysBetween, mondayOf, prettyDate } from './dates';
+import { hardMinutes, isHard } from './guardrails';
+import { mileageWeeks, minPerKm, runKm, type MileageInput, type WeekKind } from './mileage';
 import type { FinishedRun, Plan, Unit, WeekResult, WeekStatus } from './types';
 
 /** Runs needed before trends say anything. */
 export const TREND_RUNS = 4;
+/** Weeks on the weekly distance chart, and on the smaller ones. */
+export const MILEAGE_WEEKS = 12;
 const WEEKS = 8;
 const AWAY_DAYS = 14;
 
-export type TrendId = 'longest' | 'pace' | 'distance' | 'consistency';
+export type TrendId = 'pace' | 'load' | 'easy' | 'consistency';
 
 export interface TrendWeek {
   start: string;
-  longest: number;
   /** Median pace of easy runs, s per km. Null in a week without one. */
   pace: number | null;
-  distance: number;
-  /** Size of the runs planned that week, in the same unit. Null when nothing was planned. */
-  planned: number | null;
+  /** Training load in points, where an hour at a comfortably hard effort is about 100. Null when too few runs were rated. */
+  load: number | null;
+  /** The average load of the four weeks before it. */
+  usualLoad: number | null;
+  /** Share of running time spent easy, 0 to 1. Null when too little is known. */
+  easyShare: number | null;
   runs: number;
   target: number | null;
   status: WeekStatus | null;
+}
+
+export interface MileageWeek {
+  start: string;
+  /** Distance run, races included. Minutes when the runner logs by time (see Mileage.unit). */
+  done: number;
+  /** Still planned this week. */
+  planned: number;
+  range?: { min: number; max: number };
+  kind?: WeekKind;
+  runs: number;
+  minutes: number;
+  /** Runs without a distance, estimated from the runner's easy pace. */
+  estimated: number;
+}
+
+export interface Mileage {
+  unit: Unit;
+  /** Always the same number of weeks, the current one last. Weeks before the first run are empty. */
+  weeks: MileageWeek[];
+  /** The last full week, next to the average of up to four before it. */
+  change?: { last: number; average: number; weeks: number };
 }
 
 export interface FiveK {
@@ -53,6 +81,7 @@ export interface Picture {
   easyPace: PaceRange | null;
   fiveK: FiveK | null;
   weeks: TrendWeek[];
+  mileage: Mileage;
 }
 
 const median = (xs: number[]) => {
@@ -91,7 +120,72 @@ function fiveK(samples: RunSample[], today: string, longestKm: number): FiveK | 
   return { low: Math.floor((mid * (1 - spread)) / step) * step, high: Math.ceil((mid * (1 + spread)) / step) * step, basis, sharpen, caution };
 }
 
-export function runnerPicture({ runs, plan, results, today }: { runs: FinishedRun[]; plan: Plan | null; results: WeekResult[]; today: string }): Picture {
+/** Minutes of a run at an easy effort, or null when nothing says how hard it was. */
+function easyMinutes(run: FinishedRun, sample: RunSample, plan: Plan | null): number | null {
+  if (run.steps?.some((s) => s.sec > 0)) return run.steps.reduce((t, s) => t + (s.intensity <= 2 ? s.sec / 60 : 0), 0);
+  if (run.isRace) return 0;
+  const planned = plan?.workouts.find((w) => w.id === run.plannedWorkoutId);
+  const type = planned?.type ?? run.kind;
+  if (planned && type && (isHard({ type }) || type === 'longpace')) return Math.max(0, run.durationMin - hardMinutes(planned));
+  if (run.effort !== undefined) return run.effort <= 2 ? run.durationMin : 0;
+  return type && !isHard({ type }) && sample.workoutType !== 'longpace' ? run.durationMin : null;
+}
+
+interface Known {
+  value: number | null;
+  minutes: number;
+}
+/** Most of a week's running time has to be known before the week says anything. */
+const KNOWN_SHARE = 0.6;
+function mostlyKnown(xs: Known[]): Known[] | null {
+  const known = xs.filter((x) => x.value !== null);
+  const time = (ys: Known[]) => ys.reduce((t, y) => t + y.minutes, 0);
+  return known.length && time(known) >= time(xs) * KNOWN_SHARE ? known : null;
+}
+/** Adds a week up, filling the few unknown runs in at the rate of the known ones. */
+function total(xs: Known[]): number | null {
+  const known = mostlyKnown(xs);
+  if (!known) return null;
+  const time = known.reduce((t, x) => t + x.minutes, 0);
+  return (known.reduce((t, x) => t + (x.value as number), 0) / time) * xs.reduce((t, x) => t + x.minutes, 0);
+}
+function easyShareOf(xs: Known[]): number | null {
+  const known = mostlyKnown(xs);
+  return known && known.reduce((t, x) => t + (x.value as number), 0) / known.reduce((t, x) => t + x.minutes, 0);
+}
+
+const mean = (xs: number[]) => xs.reduce((t, x) => t + x, 0) / xs.length;
+
+function mileageOf(runs: FinishedRun[], input: MileageInput, today: string): Mileage {
+  const thisWeek = mondayOf(today);
+  const timed = input.runner.experience === 'none';
+  const unit: Unit = timed && runs.some((r) => !(r.distanceKm > 0)) ? 'min' : 'km';
+  const perKm = minPerKm(input.runner);
+  const plan = new Map(mileageWeeks({ ...input, runs }, input.plan.weeks.findLastIndex((w) => w.startDate <= today)).map((w) => [w.start, w]));
+  const first = runs[0] ? mondayOf(runs[0].date) : thisWeek;
+  const weeks = Array.from({ length: MILEAGE_WEEKS }, (_, i): MileageWeek => {
+    const start = addDays(thisWeek, -7 * (MILEAGE_WEEKS - 1 - i));
+    const here = runs.filter((r) => mondayOf(r.date) === start);
+    const known = start < first ? undefined : plan.get(start);
+    const minutes = here.reduce((t, r) => t + r.durationMin, 0);
+    return {
+      start,
+      done: unit === 'min' ? minutes : here.reduce((t, r) => t + runKm(r, perKm), 0),
+      planned: unit === 'km' && start === thisWeek && !timed ? known?.planned ?? 0 : 0,
+      range: known?.range,
+      kind: known?.kind,
+      runs: here.length,
+      minutes,
+      estimated: unit === 'km' ? here.filter((r) => !(r.distanceKm > 0)).length : 0,
+    };
+  });
+  const full = weeks.slice(0, -1).filter((w) => w.start >= first);
+  const before = full.slice(-5, -1);
+  return { unit, weeks, change: before.length >= 2 ? { last: full.at(-1)!.done, average: mean(before.map((w) => w.done)), weeks: before.length } : undefined };
+}
+
+export function runnerPicture({ runs, results, input, today }: { runs: FinishedRun[]; results: WeekResult[]; input: Omit<MileageInput, 'plan'> & { plan: Plan | null }; today: string }): Picture {
+  const { plan } = input;
   const typeOf = (r: FinishedRun) => plan?.workouts.find((w) => w.id === r.plannedWorkoutId)?.type;
   const all = runs.filter((r) => r.date <= today && !isSimulated(r) && r.durationMin > 0);
   const samples = all.map((r) => toSample(r, typeOf(r)));
@@ -111,30 +205,30 @@ export function runnerPicture({ runs, plan, results, today }: { runs: FinishedRu
   const top = (xs: typeof mine) => xs.reduce<(typeof mine)[number] | null>((m, x) => (!m || size(x.run) > size(m.run) ? x : m), null);
 
   const easyPace = ownEasyPace(samples, today) ?? (offNow || back ? ownEasyPace(samples, dates[n - 1] ?? today) : null);
-  const minPerKm = easyPace ? (easyPace.min + easyPace.max) / 120 : 6.5;
+  const maxHr = knownMaxHr(samples);
+  const loadOf = (x: (typeof mine)[number]) => (x.run.effort || heartRateReserve(x.sample, maxHr) !== null ? runLoad(x.sample, null, maxHr) : null);
   const weeks: TrendWeek[] = [];
   for (let w = start; w <= thisWeek; w = addDays(w, 7)) {
     const end = addDays(w, 6);
     const here = mine.filter((x) => x.run.date >= w && x.run.date <= end);
     const easy = here.filter((x) => steadyVdot(x.sample) !== null && (x.run.effort !== undefined ? x.run.effort <= 2 : x.sample.workoutType === 'easy' || x.sample.workoutType === 'long'));
-    const planned = plan?.workouts.filter((p) => p.date >= w && p.date <= end) ?? [];
     const result = results.find((r) => r.week.startDate === w);
     weeks.push({
       start: w,
-      longest: here.reduce((m, x) => Math.max(m, size(x.run)), 0),
       pace: easy.length ? median(easy.map((x) => (x.run.durationMin * 60) / x.run.distanceKm)) : null,
-      distance: here.reduce((t, x) => t + size(x.run), 0),
-      planned: planned.length
-        ? planned.reduce((t, p) => {
-            const mid = (p.range.min + p.range.max) / 2;
-            return t + (p.range.unit === unit ? mid : unit === 'km' ? mid / minPerKm : mid * minPerKm);
-          }, 0)
-        : null,
+      load: total(here.map((x) => ({ value: loadOf(x), minutes: x.run.durationMin }))),
+      usualLoad: null,
+      easyShare: easyShareOf(here.map((x) => ({ value: easyMinutes(x.run, x.sample, plan), minutes: x.run.durationMin }))),
       runs: result?.done ?? here.length,
       target: result?.week.targetRuns ?? null,
       status: result?.status ?? null,
     });
   }
+
+  weeks.forEach((w, i) => {
+    const known = weeks.slice(Math.max(0, i - 4), i).map((x) => x.load).filter((x): x is number => x !== null);
+    if (known.length >= 2) w.usualLoad = mean(known);
+  });
 
   // Before a break, "now" means the weeks that led up to it.
   const ref = offNow ? dates[n - 1] : today;
@@ -163,38 +257,54 @@ export function runnerPicture({ runs, plan, results, today }: { runs: FinishedRu
     easyPace,
     fiveK: offNow || back ? null : fiveK(samples, today, longestKm),
     weeks,
+    mileage: plan ? mileageOf(mine.map((x) => x.run), { ...input, plan }, today) : { unit: 'km', weeks: [] },
   };
 }
 
-export const paceWeeks = (p: Picture) => p.weeks.filter((w) => w.pace !== null);
+/** The weeks a trend has a value for. */
+export const weeksWith = (p: Picture, id: 'pace' | 'load' | 'easyShare') => p.weeks.filter((w) => w[id] !== null);
+
+const distanceText = (v: number, unit: Unit) => (unit === 'km' && v >= 10 ? `${Math.round(v)} km` : amount(v, unit));
+
+/** One plain sentence on how the last full week compares. */
+export function mileageTakeaway({ change, unit }: Mileage): string | null {
+  if (!change) return null;
+  const { last, average, weeks } = change;
+  const usual = `the ${distanceText(average, unit)} you averaged over the ${weeks} weeks before`;
+  if (last === 0) return `No runs last week. You averaged ${distanceText(average, unit)} over the ${weeks} weeks before.`;
+  const off = last - average;
+  if (Math.abs(off) < Math.max(average * 0.05, unit === 'km' ? 0.5 : 5)) return `Last week you ran ${distanceText(last, unit)}, right around ${usual}.`;
+  return `Last week you ran ${distanceText(last, unit)}, ${distanceText(Math.abs(off), unit)} ${off > 0 ? 'more' : 'less'} than ${usual}.`;
+}
+
+/** Average share of easy running over the last four weeks with one, in percent. */
+export const recentEasy = (p: Picture) => Math.round(mean(weeksWith(p, 'easyShare').slice(-4).map((w) => w.easyShare as number)) * 100);
 
 /** One plain sentence about a trend, or null when there isn't enough to say. */
 export function takeaway(id: TrendId, p: Picture): string | null {
-  const { weeks, unit } = p;
-  if (id === 'longest') {
-    const ran = weeks.filter((w) => w.longest > 0);
-    if (ran.length < 2) return ran.length ? 'One week in. The next one gives you something to compare.' : null;
-    const change = ran[ran.length - 1].longest - ran[0].longest;
-    const best = Math.max(...ran.map((w) => w.longest));
-    return change > ran[0].longest * 0.1
-      ? `From ${amount(ran[0].longest, unit)} to ${amount(ran[ran.length - 1].longest, unit)} since the week of ${prettyDate(ran[0].start)}.`
-      : `Your longest here is ${amount(best, unit)}. Shorter weeks in between are part of the plan.`;
-  }
+  const { weeks } = p;
   if (id === 'pace') {
-    const pts = paceWeeks(p);
+    const pts = weeksWith(p, 'pace');
     if (pts.length < 2) return null;
     const half = Math.min(2, Math.floor(pts.length / 2));
-    const mean = (xs: TrendWeek[]) => xs.reduce((t, w) => t + (w.pace as number), 0) / xs.length;
-    const quicker = Math.round(mean(pts.slice(0, half)) - mean(pts.slice(-half)));
+    const pace = (xs: TrendWeek[]) => mean(xs.map((w) => w.pace as number));
+    const quicker = Math.round(pace(pts.slice(0, half)) - pace(pts.slice(-half)));
     if (quicker >= 5) return `About ${quicker} seconds per km quicker, and it still feels easy.`;
     if (quicker <= -5) return 'A little slower lately. Heat, hills and tired legs all do that.';
     return 'Holding steady. Easy pace moves slowly, over months.';
   }
-  if (id === 'distance') {
-    const last = weeks.length > 1 ? weeks[weeks.length - 2] : weeks[0];
-    if (!last || !last.distance) return null;
-    const name = weeks.length > 1 ? 'Last week' : 'This week';
-    return last.planned ? `${name} you ran ${amount(last.distance, unit)}, with about ${amount(last.planned, unit)} planned.` : `${name} you ran ${amount(last.distance, unit)}.`;
+  if (id === 'load') {
+    const last = weeks.at(-2);
+    if (!last?.load || !last.usualLoad) return null;
+    const ratio = last.load / last.usualLoad;
+    if (ratio > 1.3) return 'Last week was a lot more than your usual. An easier one now helps it sink in.';
+    if (ratio < 0.7) return 'Last week was lighter than your usual. Good if you planned it.';
+    return 'Last week was close to your usual. That’s how fitness builds.';
+  }
+  if (id === 'easy') {
+    if (weeksWith(p, 'easyShare').length < 2) return null;
+    const share = recentEasy(p);
+    return share >= 75 ? `About ${share}% of your recent running was easy. That’s right where it should be.` : `About ${share}% of your recent running was easy. Slowing a run or two down gets you closer to 80%.`;
   }
   const past = weeks.filter((w) => w.status && w.status !== 'in-progress' && w.status !== 'upcoming' && w.status !== 'paused');
   if (!past.length) return 'Your first full week is still going.';

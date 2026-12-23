@@ -1,6 +1,6 @@
 /**
- * Progress: streak and protectors (the calendar sits behind them), what the runner can do now,
- * trends, personal bests and race reviews.
+ * Progress: streak and protectors (the calendar sits behind them), weekly distance, what the
+ * runner can do now, the other trends, personal bests and race reviews.
  */
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -16,12 +16,12 @@ import { COMPASS, CompassInfo, LeftOut } from '@/ui/compass';
 import { Stat } from '@/ui/graphics';
 import { Button, Card, Icon, Rise, SectionTitle, Txt, tap } from '@/ui/kit';
 import { C, F, R, S, shade } from '@/ui/theme';
-import { TrendGrid } from '@/ui/trends';
+import { TrendGrid, WeeklyDistance } from '@/ui/trends';
 
 export default function Progress() {
-  const { state } = useStore();
+  const { state, dispatch } = useStore();
   const d = useDerived();
-  const picture = useMemo(() => runnerPicture({ runs: state.runs, plan: state.plan, results: d.results, today: d.today }), [state.runs, state.plan, d.results, d.today]);
+  const picture = useMemo(() => runnerPicture({ runs: state.runs, results: d.results, input: { ...d.checkInput, plan: state.plan }, today: d.today }), [state.runs, state.plan, d.results, d.checkInput, d.today]);
   const longest = Math.round(picture.runs.reduce((m, r) => Math.max(m, r.distanceKm), 0) * 10) / 10;
 
   return (
@@ -32,6 +32,9 @@ export default function Progress() {
       <Rise delay={60} style={{ marginTop: S.lg }}>
         <StreakCard onPress={() => router.push('/streak')} />
       </Rise>
+
+      <SectionTitle>Your weeks</SectionTitle>
+      <WeeklyDistance mileage={picture.mileage} onOpen={() => dispatch({ type: 'completeQuest', id: 'ability' })} />
 
       <Ability picture={picture} track={d.compass.track} />
 
@@ -63,7 +66,7 @@ function Ability({ picture, track }: { picture: Picture; track?: FastTrack }) {
     <>
       <SectionTitle right={<CompassInfo />}>What you can do now</SectionTitle>
       <Now picture={picture} simulated={state.runs.length > 0 && state.runs.every(isSimulated)} next={nextStep(picture, track)} />
-      <SectionTitle>Your trends</SectionTitle>
+      <SectionTitle>More trends</SectionTitle>
       <TrendGrid picture={picture} onOpen={explored} />
     </>
   );
@@ -113,7 +116,7 @@ function Now({ picture: p, simulated, next }: { picture: Picture; simulated: boo
 
         {p.count === 0 && (
           <Txt v="small" color={C.inkSoft}>
-            {simulated ? 'The runs you have so far were simulated, so they don’t count here. ' : ''}RunnX learns only from real runs, so there’s nothing to show yet. Soon you’ll see your longest run, your easy pace and how both change.
+            {simulated ? 'The runs you have so far were simulated, so they don’t count here. ' : ''}RunnX learns only from real runs, so there’s nothing to show yet. Soon you’ll see your longest run, your easy pace and how your weeks add up.
           </Txt>
         )}
 
