@@ -55,7 +55,7 @@ export interface XpBreakdown {
 
 /**
  * XP for a finished run. Stopping short of the plan earns a matching share, a run outside the plan earns less, and a hard run
- * next to another hard day earns nothing. The weekly cap means extra or harder running than planned earns nothing more. A
+ * the day after another hard day earns nothing. The weekly cap means extra or harder running than planned earns nothing more. A
  * planned race has room of its own.
  */
 export function xpForRun(

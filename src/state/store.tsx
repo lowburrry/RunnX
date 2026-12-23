@@ -10,7 +10,7 @@ import { addDays, mondayOf, todayISO, weekday } from '@/domain/dates';
 import { computeStreak, levelFor, openWorkoutsOn, trainingRuns, weekResults, xpForRun, type XpBreakdown } from '@/domain/habitEngine';
 import { addWorkout, copyWeek, createBlock, defaultRange, extendPlan, moveWorkout, reframe, removeWorkout, resizeWorkout, swapWorkout, type VariantPick } from '@/domain/planEngine';
 import { compassStage } from '@/domain/compass';
-import { hardRunBeside, isHardRun, upcomingClash } from '@/domain/hardDays';
+import { hardRunBefore, isHardRun, upcomingClash } from '@/domain/hardDays';
 import type { Paced } from '@/domain/mileage';
 import { knownEasyPace, placeRunner, profileFromPlacement, toSample, updateProfile, type AbilityProfile, type RunSample } from '@/domain/abilityEngine';
 import { withQuests } from '@/domain/quests';
@@ -53,6 +53,7 @@ export interface RunResult {
   runId: string;
   workoutId?: string;
   xp: XpBreakdown;
+  laterHardDayXpRemoved?: number;
   levelBefore: number;
   levelAfter: number;
   weekDone: number;
@@ -340,18 +341,28 @@ function reducer(state: State, action: Action): State {
         kind: action.showUp ? 'showup' : workout?.type ?? action.kind,
         xp: 0,
       };
-      // The race itself always counts, and beginners on a weekly run count only have to turn up.
-      const hardDays =
-        workout?.type !== 'timetrial' && isHardRun(run, plan) && !!hardRunBeside(date, state.runs, plan) &&
+      const hardDay = isHardRun(run, plan) &&
         buildsWeeks(state.runner, stageOf(state, keptTotal + (current?.status === 'kept' ? 1 : 0), today).stage);
+      const hardDays = hardDay && workout?.type !== 'timetrial' && !!hardRunBefore(date, state.runs, plan);
+      const nextDay = addDays(date, 1);
+      let laterHardDayXpRemoved = 0;
+      const previousRuns = hardDay ? state.runs.map((r) => {
+        if (r.date !== nextDay || !r.xp || !isHardRun(r, plan) ||
+          plan.workouts.some((w) => w.id === r.plannedWorkoutId && w.type === 'timetrial')) return r;
+        laterHardDayXpRemoved += r.xp;
+        return { ...r, xp: 0 };
+      }) : state.runs;
+      const xpWeek = current && laterHardDayXpRemoved && nextDay <= addDays(current.week.startDate, 6)
+        ? { ...current, xp: current.xp - laterHardDayXpRemoved }
+        : current;
       const extra = !workout && trainingRuns(plan.workouts.filter((w) => w.weekIndex === current?.week.index)).length > 0;
-      const xp = xpForRun(workout && action.showUp ? { ...workout, type: 'showup', xpMultiplier: undefined } : workout, action, streak, current, hardDays ? 'hard-days' : extra ? 'extra' : undefined);
+      const xp = xpForRun(workout && action.showUp ? { ...workout, type: 'showup', xpMultiplier: undefined } : workout, action, streak, xpWeek, hardDays ? 'hard-days' : extra ? 'extra' : undefined);
       run.xp = xp.total;
       const levelBefore = levelFor(state.runner.xp).level;
-      const newXp = state.runner.xp + xp.total;
+      const newXp = Math.max(0, state.runner.xp - laterHardDayXpRemoved + xp.total);
       const weekDone = (current?.done ?? 0) + 1;
       const weekTarget = current?.week.targetRuns ?? 3;
-      const runs = [...state.runs, run];
+      const runs = [...previousRuns, run];
       return {
         ...state,
         runs,
@@ -363,6 +374,7 @@ function reducer(state: State, action: Action): State {
           runId: run.id,
           workoutId: workout?.id,
           xp,
+          laterHardDayXpRemoved: laterHardDayXpRemoved || undefined,
           levelBefore,
           levelAfter: levelFor(newXp).level,
           weekDone,

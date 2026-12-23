@@ -19,10 +19,6 @@ export function isHardRun(run: FinishedRun, plan: Plan | null): boolean {
 /** The hard run on the day before, if there was one. */
 export const hardRunBefore = (date: string, runs: FinishedRun[], plan: Plan | null) => runs.find((r) => r.date === addDays(date, -1) && isHardRun(r, plan));
 
-/** A hard run on either side of a date. Both sides, so the order runs are logged in makes no difference. */
-export const hardRunBeside = (date: string, runs: FinishedRun[], plan: Plan | null) =>
-  hardRunBefore(date, runs, plan) ?? runs.find((r) => r.date === addDays(date, 1) && isHardRun(r, plan));
-
 export interface HardClash {
   run: FinishedRun;
   /** The hard workout planned for the day after it. */

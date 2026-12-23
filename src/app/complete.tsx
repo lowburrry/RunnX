@@ -166,6 +166,15 @@ function XpStage({ res, total, partial, onNext }: { res: RunResult; total: numbe
           </Card>
         </Appear>
       )}
+      {!!res.laterHardDayXpRemoved && (
+        <Appear t={t} at={settled} style={{ marginTop: S.md, width: '100%' }}>
+          <Card color={C.warnTint} border="#FFE0A3">
+            <Txt v="small" color="#92400E" style={{ fontFamily: F.bold }}>
+              This run was before another hard day. We removed {res.laterHardDayXpRemoved} XP from the next day. Those runs are still saved and count for the week.
+            </Txt>
+          </Card>
+        </Appear>
+      )}
     </Scene>
   );
 }
